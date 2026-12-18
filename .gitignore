@@ -1,0 +1,23 @@
+# OS & editor
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / Web build
+web/node_modules/
+web/dist/
+web/dev-dist/
+web/*.local
+
+# Pre-generated offline audio binaries (hosted on vps, kept out of Git)
+web/public/audio/
+data/audio/
+*.mp3
