@@ -1334,6 +1334,32 @@ button:disabled {
   border-top: 1px solid var(--line);
 }
 
+.sync-connect-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.sync-connect-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.sync-endpoint {
+  word-break: break-all;
+  user-select: all;
+}
+
+.sync-error-text {
+  color: #f43f5e;
+}
+
 .drawer-footer {
   padding: 10px 16px 14px;
   border-top: 1px solid var(--line);

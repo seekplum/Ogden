@@ -14,6 +14,7 @@
 - `scripts/build_vocab.py`：清洗修复原始 JSON 并产出 `web/src/data/words.json`
 - `scripts/generate_audio.py`：基于 `edge-tts` 断点续跑批量生成全量离线 MP3（支持音色覆盖、试听列举、代理与强制重生成）
 - `web/`：Vite + React + TypeScript + `vite-plugin-pwa` 前端工程
+- `sync/`：Cloudflare Workers + KV 云端同步端点（`GET/PUT /sync/<token>`，token 即同步密钥）
 - `deploy/`：部署机器部署配置（`nginx.conf` 虚拟主机模板、`deploy.sh` 本机部署脚本）
 
 ## 本地开发
@@ -52,3 +53,16 @@ chmod +x deploy/deploy.sh
 # 6. 仅生成离线音频（支持 --audio-bg 后台生成、--audio-limit 抽样、断点续跑）
 ./deploy/deploy.sh audio --audio-scope all --audio-concurrency 4 --audio-bg
 ```
+
+## 云端同步（多端共用进度）
+
+进度默认只保存在浏览器 `localStorage`。如需多端同步，可部署 `sync/` 下的 Cloudflare Worker（KV 存储整份状态 JSON）：
+
+```bash
+cd sync
+npx wrangler login
+npx wrangler kv namespace create OGDN_SYNC   # 把返回的 id 填入 wrangler.toml
+npx wrangler deploy                          # 得到 https://<worker>.workers.dev
+```
+
+同步地址格式为 `https://<worker>.workers.dev/sync/<token>`，`<token>` 自定一段随机字符串（如 `openssl rand -hex 16`），它就是共享密钥。在 App「配置与备份 → 云端同步」中粘贴该地址即完成连接；之后改动自动防抖上传，其他设备粘贴同一地址即可拉取合并（按 `updatedAt` 取新，标注/断点逐条合并）。注意 KV 为最终一致，跨设备同时写入可能有约 1 分钟延迟。

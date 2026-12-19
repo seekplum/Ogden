@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildQueue } from "../store/filter";
 import { buildBackupJson } from "../store/storage";
+import type { SyncStatus } from "../store/sync";
 import { ALL_WORDS } from "../store/useStudyStore";
 import {
   DEFAULT_FILTER,
@@ -30,6 +31,13 @@ interface FilterDrawerProps {
   onJumpToIndex: (nextIndex: number) => void;
   onResetProgress: () => void;
   onImportBackup: (jsonText: string, mode: "replace" | "merge") => void;
+  syncEndpoint: string | null;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  lastSyncedAt: number | null;
+  onConnectSync: (url: string) => boolean;
+  onDisconnectSync: () => void;
+  onSyncNow: () => void;
 }
 
 export function FilterDrawer({
@@ -47,7 +55,14 @@ export function FilterDrawer({
   onDeleteTag,
   onJumpToIndex,
   onResetProgress,
-  onImportBackup
+  onImportBackup,
+  syncEndpoint,
+  syncStatus,
+  syncError,
+  lastSyncedAt,
+  onConnectSync,
+  onDisconnectSync,
+  onSyncNow
 }: FilterDrawerProps) {
   const [tab, setTab] = useState<DrawerTab>(initialTab);
   const [newTagName, setNewTagName] = useState("");
@@ -55,6 +70,7 @@ export function FilterDrawer({
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [jumpInput, setJumpInput] = useState("");
+  const [syncInput, setSyncInput] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -147,6 +163,36 @@ export function FilterDrawer({
       setNotice("复制失败，请手动选中预览框内容复制");
     }
   };
+
+  const handleConnectSync = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (onConnectSync(syncInput)) {
+      setSyncInput("");
+      setNotice("已连接云端同步，正在拉取远端状态…");
+    } else {
+      setNotice("同步地址无效，请粘贴完整的 https://…/sync/<token> 地址");
+    }
+  };
+
+  const handleCopySyncEndpoint = async () => {
+    if (!syncEndpoint) return;
+    try {
+      await navigator.clipboard.writeText(syncEndpoint);
+      setNotice("已复制同步地址");
+    } catch {
+      setNotice("复制失败，请手动选中地址复制");
+    }
+  };
+
+  const syncStatusText = !syncEndpoint
+    ? ""
+    : syncStatus === "pulling"
+      ? "正在同步…"
+      : syncStatus === "error"
+        ? `同步失败：${syncError ?? "未知错误"}`
+        : lastSyncedAt
+          ? `已同步 · ${new Date(lastSyncedAt).toLocaleTimeString()}`
+          : "已连接";
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -559,6 +605,53 @@ export function FilterDrawer({
                     选择 JSON 文件导入
                   </button>
                 </div>
+              </section>
+
+              <section className="drawer-section">
+                <div className="section-head">
+                  <h4>云端同步（多端共用）</h4>
+                </div>
+                {syncEndpoint ? (
+                  <div className="import-box">
+                    <p className="muted-text sync-endpoint">{syncEndpoint}</p>
+                    <p className={`muted-text ${syncStatus === "error" ? "sync-error-text" : ""}`}>
+                      {syncStatusText}
+                    </p>
+                    <div className="backup-actions">
+                      <button type="button" className="secondary-btn" onClick={onSyncNow}>
+                        立即同步
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        onClick={() => void handleCopySyncEndpoint()}
+                      >
+                        复制同步地址
+                      </button>
+                      <button type="button" className="danger-link" onClick={onDisconnectSync}>
+                        断开同步
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="import-box">
+                    <form className="sync-connect-form" onSubmit={handleConnectSync}>
+                      <input
+                        type="url"
+                        inputMode="url"
+                        placeholder="粘贴同步地址（…/sync/<token>）"
+                        value={syncInput}
+                        onChange={(e) => setSyncInput(e.target.value)}
+                      />
+                      <button type="submit" className="primary-btn small">
+                        连接并同步
+                      </button>
+                    </form>
+                    <p className="muted-text">
+                      在另一台设备上打开同一应用并粘贴相同地址即可共享进度、标签与配置；改动会自动防抖上传。
+                    </p>
+                  </div>
+                )}
               </section>
 
               <section className="drawer-section about-box">

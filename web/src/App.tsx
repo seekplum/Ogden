@@ -84,6 +84,13 @@ export function App() {
         onJumpToIndex={store.jumpToIndex}
         onResetProgress={store.resetCurrentProgress}
         onImportBackup={store.importBackup}
+        syncEndpoint={store.syncEndpoint}
+        syncStatus={store.syncStatus}
+        syncError={store.syncError}
+        lastSyncedAt={store.lastSyncedAt}
+        onConnectSync={store.connectSync}
+        onDisconnectSync={store.disconnectSync}
+        onSyncNow={store.syncNow}
       />
 
       {driveSettingsOpen && (

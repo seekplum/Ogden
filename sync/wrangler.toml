@@ -1,0 +1,8 @@
+name = "ogden-sync"
+main = "src/index.js"
+compatibility_date = "2026-12-19"
+
+# 先执行 `npx wrangler kv namespace create OGDN_SYNC`，把返回的 id 填到这里
+[[kv_namespaces]]
+binding = "SYNC_KV"
+id = "97e4eba226f5487e82213374d1caf07a"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import rawWords from "../data/words.json";
 import type {
   AppMode,
@@ -11,6 +11,15 @@ import type {
 import type { WordEntry } from "../types/vocab";
 import { buildQueue, getFilterSignature, resolveCursorIndex } from "./filter";
 import { loadState, mergeStates, parseBackupJson, saveState } from "./storage";
+import {
+  getSyncEndpoint,
+  mergeForSync,
+  normalizeSyncEndpoint,
+  pullRemoteState,
+  pushRemoteState,
+  saveSyncEndpoint,
+  type SyncStatus
+} from "./sync";
 
 export const ALL_WORDS: WordEntry[] = rawWords as WordEntry[];
 
@@ -22,6 +31,17 @@ export function useStudyStore() {
   const [state, setState] = useState<PersistedStateV1>(() => loadState());
   // 防止给当前词打标（如标为已掌握）时在“排除已掌握”筛选下突然跳词
   const [pinnedWordId, setPinnedWordId] = useState<string | null>(null);
+
+  // 云端同步：仅在初始拉取成功后才允许推送，避免空状态覆盖远端
+  const [syncEndpoint, setSyncEndpoint] = useState<string | null>(() => getSyncEndpoint());
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(syncEndpoint ? "pulling" : "off");
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const syncEnabledRef = useRef(false);
+  const syncSeqRef = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     saveState(state);
@@ -133,6 +153,91 @@ export function useStudyStore() {
       };
     });
   }, [progressSnapshot]);
+
+  // 从远端拉取并合并状态；成功后才开启自动推送
+  const runPull = useCallback(async (endpoint: string) => {
+    const seq = ++syncSeqRef.current;
+    setSyncStatus("pulling");
+    setSyncError(null);
+    try {
+      const remote = await pullRemoteState(endpoint);
+      if (seq !== syncSeqRef.current) return;
+      if (remote) {
+        setState((prev) => mergeForSync(prev, remote));
+      }
+      syncEnabledRef.current = true;
+      setSyncStatus("synced");
+      setLastSyncedAt(Date.now());
+      if (!remote) {
+        // KV 中尚无数据：把本地状态作为初始快照推送
+        void pushRemoteState(endpoint, stateRef.current)
+          .then(() => setLastSyncedAt(Date.now()))
+          .catch((e: unknown) => {
+            setSyncStatus("error");
+            setSyncError(e instanceof Error ? e.message : "推送失败");
+          });
+      }
+    } catch (e) {
+      if (seq !== syncSeqRef.current) return;
+      syncEnabledRef.current = false;
+      setSyncStatus("error");
+      setSyncError(e instanceof Error ? e.message : "同步失败");
+    }
+  }, []);
+
+  // 端点变化（含启动恢复）时执行拉取
+  useEffect(() => {
+    if (syncEndpoint) {
+      void runPull(syncEndpoint);
+    }
+    return () => {
+      syncSeqRef.current += 1;
+    };
+  }, [syncEndpoint, runPull]);
+
+  // 状态变更后防抖推送到远端
+  useEffect(() => {
+    if (!syncEndpoint || !syncEnabledRef.current) return;
+    if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
+    pushTimerRef.current = setTimeout(() => {
+      void pushRemoteState(syncEndpoint, stateRef.current)
+        .then(() => {
+          setLastSyncedAt(Date.now());
+          setSyncStatus("synced");
+        })
+        .catch((e: unknown) => {
+          setSyncStatus("error");
+          setSyncError(e instanceof Error ? e.message : "推送失败");
+        });
+    }, 1500);
+    return () => {
+      if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
+    };
+  }, [state, syncEndpoint]);
+
+  const connectSync = useCallback((rawInput: string): boolean => {
+    const normalized = normalizeSyncEndpoint(rawInput);
+    if (!normalized) return false;
+    saveSyncEndpoint(normalized);
+    syncEnabledRef.current = false;
+    setSyncError(null);
+    setSyncEndpoint(normalized);
+    return true;
+  }, []);
+
+  const disconnectSync = useCallback(() => {
+    saveSyncEndpoint(null);
+    syncEnabledRef.current = false;
+    syncSeqRef.current += 1;
+    setSyncEndpoint(null);
+    setSyncStatus("off");
+    setSyncError(null);
+    setLastSyncedAt(null);
+  }, []);
+
+  const syncNow = useCallback(() => {
+    if (syncEndpoint) void runPull(syncEndpoint);
+  }, [syncEndpoint, runPull]);
 
   const setCursorByIndex = useCallback(
     (nextIndex: number, targetQueue: WordEntry[] = queue, sig: string = filterSignature) => {
@@ -397,6 +502,13 @@ export function useStudyStore() {
     setMode,
     setTheme,
     setAutoSpeakOnCard,
-    importBackup
+    importBackup,
+    syncEndpoint,
+    syncStatus,
+    syncError,
+    lastSyncedAt,
+    connectSync,
+    disconnectSync,
+    syncNow
   };
 }
