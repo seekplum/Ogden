@@ -28,6 +28,8 @@ export interface FilterQuery {
   untaggedOnly: boolean;
   order: OrderMode;
   shuffleSeed?: number;
+  /** 关键词搜索：匹配单词、释义、例句、同义词等文本字段 */
+  query?: string;
 }
 
 export interface ViewCursor {

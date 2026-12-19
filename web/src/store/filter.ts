@@ -36,10 +36,29 @@ export function getFilterSignature(filter: FilterQuery): string {
     `exc=${exc}`,
     `untagged=${filter.untaggedOnly ? 1 : 0}`,
     `order=${filter.order}`,
+    filter.query?.trim() ? `q=${filter.query.trim().toLowerCase()}` : "",
     filter.order === "shuffle" ? `seed=${filter.shuffleSeed ?? 1}` : ""
   ]
     .filter(Boolean)
     .join("|");
+}
+
+/** 关键词搜索：在单词、中文/英文释义、核心画面、例句及同义词文本中做不区分大小写的包含匹配。 */
+export function wordMatchesQuery(word: WordEntry, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const fields: (string | undefined)[] = [
+    word.word,
+    word.zh,
+    word.en,
+    word.core,
+    word.example,
+    word.exampleZh
+  ];
+  for (const syn of word.synonyms) {
+    fields.push(syn.word, syn.def, syn.use);
+  }
+  return fields.some((f) => typeof f === "string" && f.toLowerCase().includes(q));
 }
 
 export function matchesFilter(
@@ -47,6 +66,10 @@ export function matchesFilter(
   annotation: WordAnnotation | undefined,
   filter: FilterQuery
 ): boolean {
+  if (filter.query && !wordMatchesQuery(word, filter.query)) {
+    return false;
+  }
+
   if (filter.category !== "all" && word.category !== filter.category) {
     return false;
   }

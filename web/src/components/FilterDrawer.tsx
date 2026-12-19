@@ -257,6 +257,38 @@ export function FilterDrawer({
             <div className="drawer-section-list">
               <section className="drawer-section">
                 <div className="section-head">
+                  <h4>关键词搜索</h4>
+                  {filter.query && (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() =>
+                        onUpdateFilter((prev) => ({ ...prev, query: undefined }))
+                      }
+                    >
+                      清除搜索
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="search"
+                  className="search-input"
+                  placeholder="搜索单词 / 释义 / 例句 / 同义词…"
+                  value={filter.query ?? ""}
+                  onChange={(e) =>
+                    onUpdateFilter((prev) => ({
+                      ...prev,
+                      query: e.target.value.trim() ? e.target.value : undefined
+                    }))
+                  }
+                />
+                <p className="muted-text">
+                  匹配范围：英文单词、中文释义、英文释义、核心画面、例句与同义词辨析。
+                </p>
+              </section>
+
+              <section className="drawer-section">
+                <div className="section-head">
                   <h4>词类范围</h4>
                   <button
                     type="button"

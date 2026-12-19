@@ -94,7 +94,11 @@ export function sanitizeState(raw: unknown): PersistedStateV1 {
       : [],
     untaggedOnly: Boolean(rawFilter.untaggedOnly),
     order: rawFilter.order === "shuffle" ? ("shuffle" as const) : ("sequential" as const),
-    shuffleSeed: typeof rawFilter.shuffleSeed === "number" ? rawFilter.shuffleSeed : undefined
+    shuffleSeed: typeof rawFilter.shuffleSeed === "number" ? rawFilter.shuffleSeed : undefined,
+    query:
+      typeof rawFilter.query === "string" && rawFilter.query.trim()
+        ? rawFilter.query.trim().slice(0, 64)
+        : undefined
   };
 
   const clampInt = (val: unknown, min: number, max: number, fallbackVal: number): number => {

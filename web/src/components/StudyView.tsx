@@ -235,6 +235,7 @@ export function StudyView({
       if (f.excludeTags.includes("mastered")) parts.push("不含已掌握");
     }
     if (f.order === "shuffle") parts.push("乱序");
+    if (f.query?.trim()) parts.push(`“${f.query.trim()}”`);
     return parts.join(" · ");
   };
 
