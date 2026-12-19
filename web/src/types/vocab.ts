@@ -14,6 +14,9 @@ export interface WordAudio {
   zh: string;
   example: string;
   en: string;
+  spell?: string;
+  exampleZh?: string;
+  core?: string;
 }
 
 export interface WordEntry {

@@ -266,7 +266,7 @@ button:disabled {
 }
 
 .word-display {
-  font-size: clamp(3.4rem, 16vw, 5rem);
+  font-size: clamp(5rem, 24vw, 8rem);
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -366,8 +366,14 @@ button:disabled {
   text-align: left;
 }
 
-.zh-meaning {
+.zh-meaning-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin-top: 4px;
+}
+
+.zh-meaning {
   font-size: 20px;
   font-weight: 700;
   line-height: 1.35;
@@ -421,6 +427,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 28px;
   height: 28px;
   border-radius: 8px;
@@ -654,7 +661,7 @@ button:disabled {
 
 .nav-dock {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr auto 1fr;
   gap: 8px;
 }
 
@@ -668,6 +675,21 @@ button:disabled {
 }
 
 .nav-btn.primary {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: transparent;
+}
+
+.nav-btn.driver-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.nav-btn.driver-btn.playing {
   background: var(--primary);
   color: var(--primary-fg);
   border-color: transparent;

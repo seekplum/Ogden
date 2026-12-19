@@ -209,7 +209,14 @@ export function useDrivingPlayer({
       const nextItem =
         queueRef.current[(indexRef.current + offset) % Math.max(1, queueRef.current.length)];
       if (nextItem) {
-        upcomingUrls.push(nextItem.audio.word, nextItem.audio.zh, nextItem.audio.example);
+        upcomingUrls.push(
+          nextItem.audio.word,
+          nextItem.audio.zh,
+          nextItem.audio.example,
+          nextItem.audio.spell,
+          nextItem.audio.exampleZh,
+          nextItem.audio.core
+        );
       }
     }
     speechEngine.prefetch(upcomingUrls);
@@ -238,6 +245,24 @@ export function useDrivingPlayer({
           const ok = await waitWithCountdown(0.55, signal, () => {});
           if (!ok || isStale()) return;
         }
+      }
+
+      // 1b. 单词读完后拼读一遍字母
+      const spelled = word.word
+        .replace(/[^a-z]/gi, "")
+        .split("")
+        .join(", ");
+      if (spelled && !isStale()) {
+        setPhase("speak_word");
+        await speechEngine.speak(spelled, {
+          lang: "en-US",
+          rate: configRef.current.speechRate,
+          audioUrl: word.audio.spell,
+          signal
+        });
+        if (isStale()) return;
+        const ok = await waitWithCountdown(0.4, signal, () => {});
+        if (!ok || isStale()) return;
       }
 
       // 2. 思考留白 (0 ~ 30 秒可自定义)
@@ -274,6 +299,17 @@ export function useDrivingPlayer({
             if (!ok || isStale()) return;
           }
         }
+
+        // 中文释义播完后补读核心画面描述一次
+        if (word.core && !isStale()) {
+          await speechEngine.speak(word.core, {
+            lang: "zh-CN",
+            rate: Math.min(1.2, configRef.current.speechRate + 0.05),
+            audioUrl: word.audio.core,
+            signal
+          });
+          if (isStale()) return;
+        }
       }
 
       if (configRef.current.speakExample && word.example) {
@@ -294,6 +330,16 @@ export function useDrivingPlayer({
             signal
           });
           if (isStale()) return;
+          // 英文例句后接着播中文译文
+          if (word.exampleZh) {
+            await speechEngine.speak(word.exampleZh, {
+              lang: "zh-CN",
+              rate: Math.min(1.2, configRef.current.speechRate + 0.05),
+              audioUrl: word.audio.exampleZh,
+              signal
+            });
+            if (isStale()) return;
+          }
           if (i + 1 < exampleRepeats) {
             const ok = await waitWithCountdown(0.55, signal, () => {});
             if (!ok || isStale()) return;

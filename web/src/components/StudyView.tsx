@@ -1,9 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useDrivingPlayer } from "../engine/useDrivingPlayer";
 import { speechEngine } from "../engine/speech";
 import type { PersistedStateV1, ThemeMode } from "../types/state";
 import { CATEGORY_MAP, type WordEntry } from "../types/vocab";
 import type { DrawerTab } from "./FilterDrawer";
-import { CarIcon, FilterIcon, SlidersIcon, SpeakerIcon, SunMoonIcon } from "./Icons";
+import {
+  CarIcon,
+  FilterIcon,
+  PauseIcon,
+  PlayIcon,
+  SlidersIcon,
+  SpeakerIcon,
+  SunMoonIcon
+} from "./Icons";
 
 interface StudyViewProps {
   state: PersistedStateV1;
@@ -43,6 +52,26 @@ export function StudyView({
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
+  // 学习页内嵌自动播报流程（与自动播放模式同一状态机），由底部按钮手动触发
+  const driverGoNext = useCallback(() => {
+    onNext();
+    return true;
+  }, [onNext]);
+  const driverGoPrev = useCallback(() => {
+    onPrev();
+    return true;
+  }, [onPrev]);
+  const driver = useDrivingPlayer({
+    queue,
+    currentIndex,
+    currentWord,
+    config: state.driving,
+    autoStart: false,
+    goNext: driverGoNext,
+    goPrev: driverGoPrev,
+    markReviewed: onMarkReviewed
+  });
+
   // 切词时重置翻面和同义词展开态，并按开关自动朗读当前单词
   useEffect(() => {
     setFlipped(false);
@@ -51,13 +80,23 @@ export function StudyView({
     // 预取下一词核心音频
     const nextWord = queue[(currentIndex + 1) % Math.max(1, queue.length)];
     if (nextWord) {
-      speechEngine.prefetch([nextWord.audio.word, nextWord.audio.example]);
+      speechEngine.prefetch([
+        nextWord.audio.word,
+        nextWord.audio.example,
+        nextWord.audio.spell,
+        nextWord.audio.exampleZh
+      ]);
     }
-    if (state.autoSpeakOnCard) {
-      void handleSpeak(currentWord.word, currentWord.audio.word, "en-US", "word");
+    if (state.autoSpeakOnCard && !driver.isPlaying) {
+      void speakWord(currentWord);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentWord?.id]);
+
+  // 自动播报流程中同步卡片翻面：揭晓后显示释义，进入下一词时回正面
+  useEffect(() => {
+    setFlipped(driver.isBackRevealed);
+  }, [driver.isBackRevealed]);
 
   // 桌面端键盘快捷键
   useEffect(() => {
@@ -93,6 +132,45 @@ export function StudyView({
       await speechEngine.speak(text, { lang, audioUrl });
     } finally {
       setSpeakingKey((prev) => (prev === key ? null : prev));
+    }
+  };
+
+  // 朗读单词：读完后拼读一遍字母
+  const speakWord = async (entry: WordEntry) => {
+    setSpeakingKey("word");
+    try {
+      await speechEngine.speak(entry.word, {
+        lang: "en-US",
+        audioUrl: entry.audio.word
+      });
+      const spelled = entry.word
+        .replace(/[^a-z]/gi, "")
+        .split("")
+        .join(", ");
+      if (spelled) {
+        await speechEngine.speak(spelled, { lang: "en-US", audioUrl: entry.audio.spell });
+      }
+    } finally {
+      setSpeakingKey((prev) => (prev === "word" ? null : prev));
+    }
+  };
+
+  // 朗读例句：英文播完后接着播中文译文
+  const speakExample = async (entry: WordEntry) => {
+    setSpeakingKey("ex");
+    try {
+      await speechEngine.speak(entry.example, {
+        lang: "en-US",
+        audioUrl: entry.audio.example
+      });
+      if (entry.exampleZh) {
+        await speechEngine.speak(entry.exampleZh, {
+          lang: "zh-CN",
+          audioUrl: entry.audio.exampleZh
+        });
+      }
+    } finally {
+      setSpeakingKey((prev) => (prev === "ex" ? null : prev));
     }
   };
 
@@ -260,7 +338,7 @@ export function StudyView({
                     className={`word-display ${speakingKey === "word" ? "playing" : ""}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      void handleSpeak(currentWord.word, currentWord.audio.word, "en-US", "word");
+                      void speakWord(currentWord);
                     }}
                   >
                     {currentWord.word}
@@ -272,7 +350,7 @@ export function StudyView({
                       className={`speak-chip ${speakingKey === "word" ? "playing" : ""}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        void handleSpeak(currentWord.word, currentWord.audio.word, "en-US", "word");
+                        void speakWord(currentWord);
                       }}
                       aria-label="朗读单词"
                     >
@@ -312,21 +390,39 @@ export function StudyView({
                         className="back-word-btn"
                         onClick={(e) => {
                           e.stopPropagation();
-                          void handleSpeak(currentWord.word, currentWord.audio.word, "en-US", "word");
+                          void speakWord(currentWord);
                         }}
                       >
                         {currentWord.word}
                       </button>
                       <span className="ipa-text small">{currentWord.ipa.us}</span>
                     </div>
-                    <div className="zh-meaning">{currentWord.zh}</div>
+                    <div className="zh-meaning-row">
+                      <span className="zh-meaning">{currentWord.zh}</span>
+                      <button
+                        type="button"
+                        className={`inline-speak ${speakingKey === "zh" ? "playing" : ""}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleSpeak(
+                            currentWord.zh,
+                            currentWord.audio.zh,
+                            "zh-CN",
+                            "zh"
+                          );
+                        }}
+                        aria-label="朗读中文释义"
+                      >
+                        <SpeakerIcon size={14} />
+                      </button>
+                    </div>
                   </div>
                   <button
                     type="button"
                     className={`circle-speak ${speakingKey === "word" ? "playing" : ""}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      void handleSpeak(currentWord.word, currentWord.audio.word, "en-US", "word");
+                      void speakWord(currentWord);
                     }}
                     aria-label="朗读单词"
                   >
@@ -336,7 +432,25 @@ export function StudyView({
 
                 {currentWord.core && (
                   <div className="core-box">
-                    <span className="box-label">核心画面</span>
+                    <div className="detail-row">
+                      <span className="box-label">核心画面</span>
+                      <button
+                        type="button"
+                        className={`inline-speak ${speakingKey === "core" ? "playing" : ""}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleSpeak(
+                            currentWord.core,
+                            currentWord.audio.core,
+                            "zh-CN",
+                            "core"
+                          );
+                        }}
+                        aria-label="朗读核心画面"
+                      >
+                        <SpeakerIcon size={14} />
+                      </button>
+                    </div>
                     <p>{currentWord.core}</p>
                   </div>
                 )}
@@ -364,15 +478,8 @@ export function StudyView({
                     <button
                       type="button"
                       className={`inline-speak ${speakingKey === "ex" ? "playing" : ""}`}
-                      onClick={() =>
-                        void handleSpeak(
-                          currentWord.example,
-                          currentWord.audio.example,
-                          "en-US",
-                          "ex"
-                        )
-                      }
-                      aria-label="朗读例句"
+                      onClick={() => void speakExample(currentWord)}
+                      aria-label="朗读例句（英中）"
                     >
                       <SpeakerIcon size={14} />
                     </button>
@@ -483,6 +590,16 @@ export function StudyView({
             disabled={queue.length <= 1}
           >
             ← 上一个
+          </button>
+          <button
+            type="button"
+            className={`nav-btn driver-btn ${driver.isPlaying ? "playing" : ""}`}
+            onClick={driver.togglePlay}
+            disabled={queue.length === 0}
+            title="按播放节奏自动播报当前词列（单词+拼写+释义+例句）"
+          >
+            {driver.isPlaying ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
+            {driver.isPlaying ? "暂停播报" : "自动播报"}
           </button>
           <button
             type="button"
