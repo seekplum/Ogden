@@ -195,25 +195,54 @@ export function useStudyStore() {
     };
   }, [syncEndpoint, runPull]);
 
+  const doPush = useCallback(() => {
+    if (!syncEndpoint) return;
+    void pushRemoteState(syncEndpoint, stateRef.current)
+      .then(() => {
+        setLastSyncedAt(Date.now());
+        setSyncStatus("synced");
+      })
+      .catch((e: unknown) => {
+        setSyncStatus("error");
+        setSyncError(e instanceof Error ? e.message : "推送失败");
+      });
+  }, [syncEndpoint]);
+
   // 状态变更后防抖推送到远端
   useEffect(() => {
     if (!syncEndpoint || !syncEnabledRef.current) return;
     if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
     pushTimerRef.current = setTimeout(() => {
-      void pushRemoteState(syncEndpoint, stateRef.current)
-        .then(() => {
-          setLastSyncedAt(Date.now());
-          setSyncStatus("synced");
-        })
-        .catch((e: unknown) => {
-          setSyncStatus("error");
-          setSyncError(e instanceof Error ? e.message : "推送失败");
-        });
+      pushTimerRef.current = null;
+      doPush();
     }, 1500);
     return () => {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
     };
-  }, [state, syncEndpoint]);
+  }, [state, syncEndpoint, doPush]);
+
+  // 回到前台/网络恢复时拉取合并；退到后台时冲刷未完成的防抖推送
+  useEffect(() => {
+    if (!syncEndpoint) return;
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void runPull(syncEndpoint);
+      } else if (syncEnabledRef.current && pushTimerRef.current) {
+        clearTimeout(pushTimerRef.current);
+        pushTimerRef.current = null;
+        doPush();
+      }
+    };
+    const onOnline = () => {
+      void runPull(syncEndpoint);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [syncEndpoint, runPull, doPush]);
 
   const connectSync = useCallback((rawInput: string): boolean => {
     const normalized = normalizeSyncEndpoint(rawInput);
