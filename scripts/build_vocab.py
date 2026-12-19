@@ -102,6 +102,24 @@ def main() -> None:  # pylint: disable=too-many-locals
                 syn_entry["useAudio"] = register_audio("us", use_text, "6_syn_use")
             synonyms.append(syn_entry)
 
+        # 拼写朗读文本：仅保留字母并以逗号分隔，便于 TTS 逐个读字母
+        spell_text = ", ".join(ch for ch in word if ch.isalpha())
+        core_text = (item.get("core") or "").strip()
+        example_zh_text = (item.get("exz") or "").strip()
+
+        audio_entry: dict[str, str] = {
+            "word": register_audio("us", word, "1_word"),
+            "zh": register_audio("zh", item["zh"], "2_zh"),
+            "example": register_audio("us", item["ex"], "3_example"),
+            "en": register_audio("us", item["en"], "4_en"),
+        }
+        if spell_text:
+            audio_entry["spell"] = register_audio("us", spell_text, "7_spell")
+        if example_zh_text:
+            audio_entry["exampleZh"] = register_audio("zh", example_zh_text, "8_example_zh")
+        if core_text:
+            audio_entry["core"] = register_audio("zh", core_text, "9_core")
+
         merged_words.append(
             {
                 "id": word,
@@ -114,15 +132,10 @@ def main() -> None:  # pylint: disable=too-many-locals
                 },
                 "zh": item["zh"],
                 "en": item["en"],
-                "core": item.get("core", ""),
+                "core": core_text,
                 "example": item["ex"],
-                "exampleZh": item["exz"],
-                "audio": {
-                    "word": register_audio("us", word, "1_word"),
-                    "zh": register_audio("zh", item["zh"], "2_zh"),
-                    "example": register_audio("us", item["ex"], "3_example"),
-                    "en": register_audio("us", item["en"], "4_en"),
-                },
+                "exampleZh": example_zh_text,
+                "audio": audio_entry,
                 "synonyms": synonyms,
             }
         )

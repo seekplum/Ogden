@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = ROOT / "data" / "audio-manifest.json"
 DEFAULT_OUT = ROOT / "web" / "public" / "audio"
-CORE_PRIORITIES = {"1_word", "2_zh", "3_example"}
+CORE_PRIORITIES = {"1_word", "2_zh", "3_example", "7_spell", "8_example_zh", "9_core"}
 MIN_VALID_BYTES = 256
 
 
@@ -213,7 +213,7 @@ def parse_args() -> argparse.Namespace:
         "--scope",
         choices=["all", "core"],
         default="all",
-        help="生成范围：all=全量6维(7618条)，core=核心3维(单词/中文/例句，2545条)",
+        help="生成范围：all=全量(含同义词辨析)，core=核心维度(单词/中文/例句/拼写/例句中文/核心画面)",
     )
     parser.add_argument(
         "--us-voice",
