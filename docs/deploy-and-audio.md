@@ -110,7 +110,7 @@ tail -f /var/www/apps/ogden/audio-gen.log
 
 | 步骤 | 作用 |
 | :--- | :--- |
-| `check` | 检查 `uv`、`rsync`、`fnm`（或 `node`）、`yarn`（或 `npm`）、`docker`、`nginx-proxy` 挂载、DNS 解析与 HTTPS 证书 SAN |
+| `check` | 检查 `uv`、`rsync`、`fnm`（或 `node`）、`pnpm`（或 `npm`）、`docker`、`nginx-proxy` 挂载、DNS 解析与 HTTPS 证书 SAN |
 | `pull` | 在仓库根目录执行 `git pull --ff-only`；非 Git 目录自动跳过并提示 |
 | `vocab` | 校验并合并原始词库，产出 `web/src/data/words.json` 与 `data/audio-manifest.json` |
 | `build` | 自动切换到 `fnm` 管理的 Node 26，安装缺失依赖并构建 `web/dist/` |

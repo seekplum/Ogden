@@ -1,15 +1,16 @@
 {
   "name": "ogden",
   "private": true,
+  "packageManager": "pnpm@12.23.0",
   "scripts": {
-    "dev": "yarn --cwd web dev",
-    "build": "yarn --cwd web build",
-    "preview": "yarn --cwd web preview",
-    "typecheck": "yarn --cwd web typecheck",
-    "test": "yarn --cwd web test",
-    "format": "yarn --cwd web format",
-    "format:check": "yarn --cwd web format:check",
-    "check": "yarn --cwd web check",
-    "install": "yarn --cwd web install"
+    "dev": "pnpm -C web dev",
+    "build": "pnpm -C web build",
+    "preview": "pnpm -C web preview",
+    "typecheck": "pnpm -C web typecheck",
+    "test": "pnpm -C web test",
+    "format": "pnpm -C web format",
+    "format:check": "pnpm -C web format:check",
+    "check": "pnpm -C web check",
+    "install": "pnpm -C web install"
   }
 }

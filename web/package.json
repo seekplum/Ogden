@@ -14,11 +14,12 @@
     "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run format:check"
+    "check": "pnpm run typecheck && pnpm run format:check"
   },
   "dependencies": {
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "workbox-window": "^7.4.1"
   },
   "devDependencies": {
     "@types/react": "^19.1.2",

@@ -12,6 +12,7 @@ __pycache__/
 venv/
 
 # Node / Web build
+node_modules/
 web/node_modules/
 web/dist/
 web/dev-dist/

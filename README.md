@@ -24,8 +24,8 @@ uv sync
 uv run python scripts/build_vocab.py
 
 # 2. 启动前端开发服务器（支持 HMR 热加载；无本地音频时自动降级浏览器 Web Speech API）
-yarn install   # 或 npm install（也可在根目录直接执行 yarn install/dev/build）
-yarn dev       # 或 npm run dev
+pnpm install    # 也可在根目录直接执行 pnpm install
+pnpm dev        # 或 pnpm -C web dev
 ```
 
 ## 在部署机器本机部署与生成离线音频
