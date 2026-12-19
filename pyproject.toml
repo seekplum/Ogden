@@ -1,0 +1,17 @@
+[project]
+name = "ogden-tools"
+version = "0.1.0"
+description = "Ogden Basic English 850 词库构建与离线音频生成脚本"
+requires-python = ">=3.14"
+dependencies = [
+    "edge-tts",
+]
+
+[tool.codespell]
+skip = ".git*,*.svg,*.lock,*.css,*.age,pyproject.toml,.venv,.mypy_cache,.pytest_cache,__pycache__,node_modules,*/node_modules,*/node_modules/*,web/node_modules,web/node_modules/*,*/web/node_modules,*/web/node_modules/*,web/dist,web/dist/*,*/web/dist,*/web/dist/*,web/package-lock.json,*/web/package-lock.json,web/src/data,web/src/data/*,*/web/src/data,*/web/src/data/*,data,data/*,*/data,*/data/*,reference,reference/*,*/reference,*/reference/*"
+check-hidden = true
+ignore-regex = '\bla vie\b'
+ignore-words-list = "ans,iterm,anull,checkin"
+
+[tool.uv]
+package = false

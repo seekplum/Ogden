@@ -1,0 +1,402 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import rawWords from "../data/words.json";
+import type {
+  AppMode,
+  DrivingConfig,
+  FilterQuery,
+  PersistedStateV1,
+  TagColorKey,
+  ThemeMode
+} from "../types/state";
+import type { WordEntry } from "../types/vocab";
+import { buildQueue, getFilterSignature, resolveCursorIndex } from "./filter";
+import { loadState, mergeStates, parseBackupJson, saveState } from "./storage";
+
+export const ALL_WORDS: WordEntry[] = rawWords as WordEntry[];
+
+function generateId(): string {
+  return `tag_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function useStudyStore() {
+  const [state, setState] = useState<PersistedStateV1>(() => loadState());
+  // 防止给当前词打标（如标为已掌握）时在“排除已掌握”筛选下突然跳词
+  const [pinnedWordId, setPinnedWordId] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveState(state);
+  }, [state]);
+
+  // 同步应用主题色到 <html data-theme>
+  useEffect(() => {
+    const root = document.documentElement;
+    const apply = () => {
+      const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+      const isDark = state.theme === "dark" || (state.theme === "system" && prefersDark);
+      if (isDark) {
+        root.dataset.theme = "dark";
+      } else {
+        delete root.dataset.theme;
+      }
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute("content", isDark ? "#0f172a" : "#f8fafc");
+      }
+    };
+    apply();
+    if (state.theme !== "system" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [state.theme]);
+
+  const filterSignature = useMemo(
+    () => getFilterSignature(state.activeFilter),
+    [state.activeFilter]
+  );
+
+  const queue = useMemo(
+    () => buildQueue(ALL_WORDS, state.annotations, state.activeFilter, pinnedWordId),
+    [state.annotations, state.activeFilter, pinnedWordId]
+  );
+
+  const savedCursor = state.cursors[filterSignature];
+  const currentIndex = useMemo(
+    () => resolveCursorIndex(queue, savedCursor),
+    [queue, savedCursor]
+  );
+  const currentWord = queue[currentIndex] ?? null;
+
+  const progressSnapshot = useMemo(() => {
+    let learnedCount = 0;
+    let masteredCount = 0;
+    let wrongCount = 0;
+    let starredCount = 0;
+    for (const ann of Object.values(state.annotations)) {
+      if (ann.reviewCount > 0 || ann.tags.length > 0) learnedCount += 1;
+      if (ann.tags.includes("mastered")) masteredCount += 1;
+      if (ann.tags.includes("wrong")) wrongCount += 1;
+      if (ann.tags.includes("starred")) starredCount += 1;
+    }
+    return {
+      currentFilterKey: filterSignature,
+      currentWordId: currentWord?.id ?? "",
+      currentIndex,
+      queueTotal: queue.length,
+      learnedCount,
+      masteredCount,
+      wrongCount,
+      starredCount
+    };
+  }, [state.annotations, filterSignature, currentWord?.id, currentIndex, queue.length]);
+
+  // 实时把当前单词进度与当前视图断点维护进持久化配置对象，确保随时预览/导出都包含最新进度
+  useEffect(() => {
+    setState((prev) => {
+      const p = prev.progress;
+      const c = prev.cursors[progressSnapshot.currentFilterKey];
+      const progressChanged =
+        p.currentFilterKey !== progressSnapshot.currentFilterKey ||
+        p.currentWordId !== progressSnapshot.currentWordId ||
+        p.currentIndex !== progressSnapshot.currentIndex ||
+        p.queueTotal !== progressSnapshot.queueTotal ||
+        p.learnedCount !== progressSnapshot.learnedCount ||
+        p.masteredCount !== progressSnapshot.masteredCount ||
+        p.wrongCount !== progressSnapshot.wrongCount ||
+        p.starredCount !== progressSnapshot.starredCount;
+
+      const cursorNeedsSync =
+        Boolean(progressSnapshot.currentWordId) &&
+        (!c ||
+          c.wordId !== progressSnapshot.currentWordId ||
+          c.fallbackIndex !== progressSnapshot.currentIndex);
+
+      if (!progressChanged && !cursorNeedsSync) return prev;
+
+      const now = Date.now();
+      return {
+        ...prev,
+        progress: {
+          ...progressSnapshot,
+          updatedAt: now
+        },
+        cursors: cursorNeedsSync
+          ? {
+              ...prev.cursors,
+              [progressSnapshot.currentFilterKey]: {
+                wordId: progressSnapshot.currentWordId,
+                fallbackIndex: progressSnapshot.currentIndex,
+                updatedAt: now
+              }
+            }
+          : prev.cursors
+      };
+    });
+  }, [progressSnapshot]);
+
+  const setCursorByIndex = useCallback(
+    (nextIndex: number, targetQueue: WordEntry[] = queue, sig: string = filterSignature) => {
+      if (targetQueue.length === 0) return;
+      const clamped = ((nextIndex % targetQueue.length) + targetQueue.length) % targetQueue.length;
+      const targetWord = targetQueue[clamped];
+      if (!targetWord) return;
+      setPinnedWordId(null);
+      setState((prev) => ({
+        ...prev,
+        cursors: {
+          ...prev.cursors,
+          [sig]: {
+            wordId: targetWord.id,
+            fallbackIndex: clamped,
+            updatedAt: Date.now()
+          }
+        }
+      }));
+    },
+    [queue, filterSignature]
+  );
+
+  const goNext = useCallback((): boolean => {
+    if (queue.length === 0) return false;
+    // 切换前计算剥离 pinnedWordId 后的真实队列，保证自然衔接到下一个未完成词
+    const nextQueue = buildQueue(ALL_WORDS, state.annotations, state.activeFilter, null);
+    if (nextQueue.length === 0) {
+      setPinnedWordId(null);
+      return false;
+    }
+    const posInNext = currentWord ? nextQueue.findIndex((w) => w.id === currentWord.id) : -1;
+    let nextIdx: number;
+    if (posInNext >= 0) {
+      nextIdx = posInNext + 1;
+    } else {
+      // 当前词已被筛出，直接落到同下标位置（即原来的下一个词）
+      nextIdx = currentIndex;
+    }
+    if (nextIdx >= nextQueue.length) {
+      nextIdx = 0;
+    }
+    setCursorByIndex(nextIdx, nextQueue, filterSignature);
+    return true;
+  }, [queue.length, state.annotations, state.activeFilter, currentWord, currentIndex, setCursorByIndex, filterSignature]);
+
+  const goPrev = useCallback((): boolean => {
+    if (queue.length === 0) return false;
+    const nextQueue = buildQueue(ALL_WORDS, state.annotations, state.activeFilter, null);
+    if (nextQueue.length === 0) {
+      setPinnedWordId(null);
+      return false;
+    }
+    const posInNext = currentWord ? nextQueue.findIndex((w) => w.id === currentWord.id) : -1;
+    let prevIdx: number;
+    if (posInNext >= 0) {
+      prevIdx = (posInNext - 1 + nextQueue.length) % nextQueue.length;
+    } else {
+      prevIdx = (currentIndex - 1 + nextQueue.length) % nextQueue.length;
+    }
+    setCursorByIndex(prevIdx, nextQueue, filterSignature);
+    return true;
+  }, [queue.length, state.annotations, state.activeFilter, currentWord, currentIndex, setCursorByIndex, filterSignature]);
+
+  const markReviewed = useCallback((wordId: string) => {
+    setState((prev) => {
+      const existing = prev.annotations[wordId] ?? { tags: [], reviewCount: 0 };
+      return {
+        ...prev,
+        annotations: {
+          ...prev.annotations,
+          [wordId]: {
+            ...existing,
+            reviewCount: existing.reviewCount + 1,
+            lastReviewedAt: Date.now()
+          }
+        }
+      };
+    });
+  }, []);
+
+  const toggleWordTag = useCallback((wordId: string, tagId: string) => {
+    setPinnedWordId(wordId);
+    setState((prev) => {
+      const existing = prev.annotations[wordId] ?? { tags: [], reviewCount: 0 };
+      const hasTag = existing.tags.includes(tagId);
+      const nextTags = hasTag
+        ? existing.tags.filter((id) => id !== tagId)
+        : [...existing.tags, tagId];
+      return {
+        ...prev,
+        annotations: {
+          ...prev.annotations,
+          [wordId]: {
+            ...existing,
+            tags: nextTags,
+            lastReviewedAt: Date.now()
+          }
+        }
+      };
+    });
+  }, []);
+
+  const createTag = useCallback((name: string, color: TagColorKey): string | null => {
+    const trimmed = name.trim().slice(0, 16);
+    if (!trimmed) return null;
+    const newId = generateId();
+    setState((prev) => {
+      if (prev.tags.some((t) => t.name === trimmed)) return prev;
+      return {
+        ...prev,
+        tags: [
+          ...prev.tags,
+          { id: newId, name: trimmed, color, preset: false, createdAt: Date.now() }
+        ]
+      };
+    });
+    return newId;
+  }, []);
+
+  const updateTag = useCallback((tagId: string, patch: { name?: string; color?: TagColorKey }) => {
+    setState((prev) => ({
+      ...prev,
+      tags: prev.tags.map((t) => {
+        if (t.id !== tagId) return t;
+        return {
+          ...t,
+          name: !t.preset && patch.name?.trim() ? patch.name.trim().slice(0, 16) : t.name,
+          color: patch.color ?? t.color
+        };
+      })
+    }));
+  }, []);
+
+  const deleteTag = useCallback((tagId: string) => {
+    setState((prev) => {
+      const target = prev.tags.find((t) => t.id === tagId);
+      if (!target || target.preset) return prev;
+      const nextAnnotations: PersistedStateV1["annotations"] = {};
+      for (const [wId, ann] of Object.entries(prev.annotations)) {
+        nextAnnotations[wId] = {
+          ...ann,
+          tags: ann.tags.filter((id) => id !== tagId)
+        };
+      }
+      return {
+        ...prev,
+        tags: prev.tags.filter((t) => t.id !== tagId),
+        annotations: nextAnnotations,
+        activeFilter: {
+          ...prev.activeFilter,
+          includeTags: prev.activeFilter.includeTags.filter((id) => id !== tagId),
+          excludeTags: prev.activeFilter.excludeTags.filter((id) => id !== tagId)
+        },
+        driving: {
+          ...prev.driving,
+          quickTagId: prev.driving.quickTagId === tagId ? "wrong" : prev.driving.quickTagId
+        }
+      };
+    });
+  }, []);
+
+  const updateFilter = useCallback((updater: (prev: FilterQuery) => FilterQuery) => {
+    setPinnedWordId(null);
+    setState((prev) => {
+      const nextFilter = updater(prev.activeFilter);
+      if (nextFilter.order === "shuffle" && !nextFilter.shuffleSeed) {
+        nextFilter.shuffleSeed = Math.floor(Date.now() % 2147483647) || 1;
+      }
+      return {
+        ...prev,
+        activeFilter: nextFilter
+      };
+    });
+  }, []);
+
+  const reshuffle = useCallback(() => {
+    setPinnedWordId(null);
+    const seed = Math.floor(Math.random() * 2147483646) + 1;
+    setState((prev) => ({
+      ...prev,
+      activeFilter: {
+        ...prev.activeFilter,
+        order: "shuffle",
+        shuffleSeed: seed
+      }
+    }));
+  }, []);
+
+  const updateDriving = useCallback((patch: Partial<DrivingConfig>) => {
+    setState((prev) => {
+      const next = { ...prev.driving, ...patch };
+      next.wordRepeats = Math.min(10, Math.max(1, Math.round(next.wordRepeats || 1)));
+      next.thinkSeconds = Math.min(30, Math.max(0, Math.round(next.thinkSeconds ?? 0)));
+      next.revealSeconds = Math.min(15, Math.max(0, Math.round(next.revealSeconds ?? 0)));
+      next.speechRate = Math.min(1.25, Math.max(0.75, Number((next.speechRate || 1).toFixed(2))));
+      return {
+        ...prev,
+        driving: next
+      };
+    });
+  }, []);
+
+  const resetCurrentProgress = useCallback(() => {
+    if (queue.length === 0) return;
+    setCursorByIndex(0, queue, filterSignature);
+  }, [queue, filterSignature, setCursorByIndex]);
+
+  const setMode = useCallback((mode: AppMode) => {
+    setState((prev) => ({ ...prev, lastMode: mode }));
+  }, []);
+
+  const setTheme = useCallback((theme: ThemeMode) => {
+    setState((prev) => ({ ...prev, theme }));
+  }, []);
+
+  const setAutoSpeakOnCard = useCallback((enabled: boolean) => {
+    setState((prev) => ({ ...prev, autoSpeakOnCard: enabled }));
+  }, []);
+
+  const importBackup = useCallback((jsonText: string, mode: "replace" | "merge") => {
+    const incoming = parseBackupJson(jsonText);
+    setPinnedWordId(null);
+    setState((prev) => (mode === "replace" ? incoming : mergeStates(prev, incoming)));
+  }, []);
+
+  const tagCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const tag of state.tags) counts[tag.id] = 0;
+    let untagged = 0;
+    for (const word of ALL_WORDS) {
+      const tags = state.annotations[word.id]?.tags ?? [];
+      if (tags.length === 0) {
+        untagged += 1;
+      } else {
+        for (const id of tags) {
+          counts[id] = (counts[id] ?? 0) + 1;
+        }
+      }
+    }
+    return { counts, untagged };
+  }, [state.tags, state.annotations]);
+
+  return {
+    state,
+    queue,
+    currentIndex,
+    currentWord,
+    tagCounts,
+    goNext,
+    goPrev,
+    jumpToIndex: setCursorByIndex,
+    resetCurrentProgress,
+    markReviewed,
+    toggleWordTag,
+    createTag,
+    updateTag,
+    deleteTag,
+    updateFilter,
+    reshuffle,
+    updateDriving,
+    setMode,
+    setTheme,
+    setAutoSpeakOnCard,
+    importBackup
+  };
+}

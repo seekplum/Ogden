@@ -1,0 +1,587 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { buildQueue } from "../store/filter";
+import { buildBackupJson } from "../store/storage";
+import { ALL_WORDS } from "../store/useStudyStore";
+import {
+  DEFAULT_FILTER,
+  TAG_COLORS,
+  type FilterQuery,
+  type PersistedStateV1,
+  type TagColorKey
+} from "../types/state";
+import { CATEGORIES, type WordEntry } from "../types/vocab";
+import { ShuffleIcon } from "./Icons";
+
+export type DrawerTab = "filter" | "tags" | "backup";
+
+interface FilterDrawerProps {
+  open: boolean;
+  initialTab?: DrawerTab;
+  state: PersistedStateV1;
+  queue: WordEntry[];
+  currentIndex: number;
+  currentWord: WordEntry | null;
+  tagCounts: { counts: Record<string, number>; untagged: number };
+  onClose: () => void;
+  onUpdateFilter: (updater: (prev: FilterQuery) => FilterQuery) => void;
+  onReshuffle: () => void;
+  onCreateTag: (name: string, color: TagColorKey) => string | null;
+  onDeleteTag: (tagId: string) => void;
+  onJumpToIndex: (nextIndex: number) => void;
+  onResetProgress: () => void;
+  onImportBackup: (jsonText: string, mode: "replace" | "merge") => void;
+}
+
+export function FilterDrawer({
+  open,
+  initialTab = "filter",
+  state,
+  queue,
+  currentIndex,
+  currentWord,
+  tagCounts,
+  onClose,
+  onUpdateFilter,
+  onReshuffle,
+  onCreateTag,
+  onDeleteTag,
+  onJumpToIndex,
+  onResetProgress,
+  onImportBackup
+}: FilterDrawerProps) {
+  const [tab, setTab] = useState<DrawerTab>(initialTab);
+  const [newTagName, setNewTagName] = useState("");
+  const [newTagColor, setNewTagColor] = useState<TagColorKey>("sky");
+  const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [jumpInput, setJumpInput] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+      setNotice(null);
+      setJumpInput(queue.length > 0 ? String(currentIndex + 1) : "");
+    }
+  }, [open, initialTab, currentIndex, queue.length]);
+
+  const exportJson = useMemo(() => (open ? buildBackupJson(state) : ""), [open, state]);
+
+  if (!open) return null;
+
+  const filter = state.activeFilter;
+  const previewCount = buildQueue(ALL_WORDS, state.annotations, filter, null).length;
+  const exportSizeKb = (new Blob([exportJson]).size / 1024).toFixed(1);
+  const cursorCount = Object.keys(state.cursors).length;
+  const annotatedCount = Object.keys(state.annotations).length;
+
+  const toggleIncludeTag = (tagId: string) => {
+    onUpdateFilter((prev) => {
+      const exists = prev.includeTags.includes(tagId);
+      return {
+        ...prev,
+        untaggedOnly: false,
+        includeTags: exists
+          ? prev.includeTags.filter((id) => id !== tagId)
+          : [...prev.includeTags, tagId],
+        excludeTags: exists ? prev.excludeTags : prev.excludeTags.filter((id) => id !== tagId)
+      };
+    });
+  };
+
+  const toggleExcludeTag = (tagId: string) => {
+    onUpdateFilter((prev) => {
+      const exists = prev.excludeTags.includes(tagId);
+      return {
+        ...prev,
+        untaggedOnly: false,
+        excludeTags: exists
+          ? prev.excludeTags.filter((id) => id !== tagId)
+          : [...prev.excludeTags, tagId],
+        includeTags: exists ? prev.includeTags : prev.includeTags.filter((id) => id !== tagId)
+      };
+    });
+  };
+
+  const handleCreateTag = (e: React.FormEvent) => {
+    e.preventDefault();
+    const created = onCreateTag(newTagName, newTagColor);
+    if (created) {
+      setNewTagName("");
+      setNotice("已新建自定义标签");
+    } else {
+      setNotice("请输入不重复的标签名称");
+    }
+  };
+
+  const handleJumpProgress = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (queue.length === 0) return;
+    const parsed = Number.parseInt(jumpInput, 10);
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > queue.length) {
+      setNotice(`请输入 1 ~ ${queue.length} 之间的序号`);
+      return;
+    }
+    onJumpToIndex(parsed - 1);
+    setNotice(`已跳转到第 ${parsed} 词（${queue[parsed - 1]?.word ?? ""}）并更新配置进度`);
+  };
+
+  const handleConfirmDownload = () => {
+    const blob = new Blob([exportJson], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    a.href = url;
+    a.download = `ogden-850-config-${date}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice("已导出包含单词进度与播放配置的 JSON 文件");
+  };
+
+  const handleCopyJson = async () => {
+    try {
+      await navigator.clipboard.writeText(exportJson);
+      setNotice("已复制完整配置 JSON 到剪贴板");
+    } catch {
+      setNotice("复制失败，请手动选中预览框内容复制");
+    }
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      onImportBackup(text, importMode);
+      setNotice(importMode === "merge" ? "已合并导入标签、标注与单词进度" : "已覆盖恢复全部配置与进度");
+    } catch {
+      setNotice("导入失败：JSON 格式无效");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  return (
+    <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="drawer-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="drawer-handle" />
+        <div className="drawer-header">
+          <div className="drawer-tabs">
+            <button
+              type="button"
+              className={tab === "filter" ? "active" : ""}
+              onClick={() => {
+                setTab("filter");
+                setNotice(null);
+              }}
+            >
+              筛选队列 ({previewCount})
+            </button>
+            <button
+              type="button"
+              className={tab === "tags" ? "active" : ""}
+              onClick={() => {
+                setTab("tags");
+                setNotice(null);
+              }}
+            >
+              标签管理
+            </button>
+            <button
+              type="button"
+              className={tab === "backup" ? "active" : ""}
+              onClick={() => {
+                setTab("backup");
+                setNotice(null);
+              }}
+            >
+              配置与备份
+            </button>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">
+            ✕
+          </button>
+        </div>
+
+        <div className="drawer-body">
+          {notice && <div className="drawer-notice">{notice}</div>}
+
+          {tab === "filter" && (
+            <div className="drawer-section-list">
+              <section className="drawer-section">
+                <div className="section-head">
+                  <h4>词类范围</h4>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => onUpdateFilter(() => ({ ...DEFAULT_FILTER }))}
+                  >
+                    重置全部条件
+                  </button>
+                </div>
+                <div className="chip-grid">
+                  {CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.code}
+                      type="button"
+                      className={`chip ${filter.category === cat.code ? "active" : ""}`}
+                      data-cat={cat.code}
+                      onClick={() =>
+                        onUpdateFilter((prev) => ({ ...prev, category: cat.code }))
+                      }
+                    >
+                      {cat.shortZh}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="drawer-section">
+                <div className="section-head">
+                  <h4>快捷筛选</h4>
+                </div>
+                <div className="chip-row">
+                  <button
+                    type="button"
+                    className={`chip ${filter.excludeTags.includes("mastered") ? "active" : ""}`}
+                    onClick={() => toggleExcludeTag("mastered")}
+                  >
+                    排除已掌握 ({tagCounts.counts.mastered ?? 0})
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${filter.untaggedOnly ? "active" : ""}`}
+                    onClick={() =>
+                      onUpdateFilter((prev) => ({
+                        ...prev,
+                        untaggedOnly: !prev.untaggedOnly,
+                        includeTags: !prev.untaggedOnly ? [] : prev.includeTags,
+                        excludeTags: !prev.untaggedOnly ? [] : prev.excludeTags
+                      }))
+                    }
+                  >
+                    仅看未标记 ({tagCounts.untagged})
+                  </button>
+                </div>
+              </section>
+
+              <section className="drawer-section">
+                <div className="section-head">
+                  <h4>包含标签（命中即可刷卡与自动播放）</h4>
+                  {filter.includeTags.length > 1 && (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() =>
+                        onUpdateFilter((prev) => ({
+                          ...prev,
+                          includeMode: prev.includeMode === "any" ? "all" : "any"
+                        }))
+                      }
+                    >
+                      匹配：{filter.includeMode === "any" ? "任一" : "全部"}
+                    </button>
+                  )}
+                </div>
+                <div className="chip-row">
+                  {state.tags.map((tag) => {
+                    const active = filter.includeTags.includes(tag.id);
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        className={`chip tag-chip color-${tag.color} ${active ? "active" : ""}`}
+                        onClick={() => toggleIncludeTag(tag.id)}
+                      >
+                        <span className="tag-dot" />
+                        {tag.name} ({tagCounts.counts[tag.id] ?? 0})
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="drawer-section">
+                <div className="section-head">
+                  <h4>排除标签</h4>
+                </div>
+                <div className="chip-row">
+                  {state.tags.map((tag) => {
+                    const active = filter.excludeTags.includes(tag.id);
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        className={`chip ${active ? "active danger" : ""}`}
+                        onClick={() => toggleExcludeTag(tag.id)}
+                      >
+                        排除 {tag.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="drawer-section">
+                <div className="section-head">
+                  <h4>队列顺序（断点独立记忆）</h4>
+                </div>
+                <div className="chip-row">
+                  <button
+                    type="button"
+                    className={`chip ${filter.order === "sequential" ? "active" : ""}`}
+                    onClick={() =>
+                      onUpdateFilter((prev) => ({ ...prev, order: "sequential" }))
+                    }
+                  >
+                    Ogden 顺序
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${filter.order === "shuffle" ? "active" : ""}`}
+                    onClick={() =>
+                      onUpdateFilter((prev) => ({ ...prev, order: "shuffle" }))
+                    }
+                  >
+                    <ShuffleIcon size={14} /> 固定乱序
+                  </button>
+                  {filter.order === "shuffle" && (
+                    <button type="button" className="chip" onClick={onReshuffle}>
+                      重新洗牌
+                    </button>
+                  )}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {tab === "tags" && (
+            <div className="drawer-section-list">
+              <form className="new-tag-form" onSubmit={handleCreateTag}>
+                <input
+                  type="text"
+                  maxLength={16}
+                  placeholder="新建自定义标签（如：易混介词、高频动词）"
+                  value={newTagName}
+                  onChange={(e) => setNewTagName(e.target.value)}
+                />
+                <div className="color-picker-row">
+                  <div className="color-dots">
+                    {TAG_COLORS.map((c) => (
+                      <button
+                        key={c.key}
+                        type="button"
+                        className={`color-swatch ${newTagColor === c.key ? "selected" : ""}`}
+                        style={{ backgroundColor: c.hex }}
+                        aria-label={c.label}
+                        onClick={() => setNewTagColor(c.key)}
+                      />
+                    ))}
+                  </div>
+                  <button type="submit" className="primary-btn small">
+                    添加标签
+                  </button>
+                </div>
+              </form>
+
+              <div className="tag-manage-list">
+                {state.tags.map((tag) => (
+                  <div key={tag.id} className="tag-manage-row">
+                    <span className={`tag-pill color-${tag.color}`}>
+                      <span className="tag-dot" />
+                      {tag.name}
+                    </span>
+                    <span className="muted-text">{tagCounts.counts[tag.id] ?? 0} 词</span>
+                    {tag.preset ? (
+                      <span className="preset-badge">预设</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="danger-link"
+                        onClick={() => onDeleteTag(tag.id)}
+                      >
+                        删除
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === "backup" && (
+            <div className="drawer-section-list">
+              <section className="drawer-section">
+                <div className="section-head">
+                  <h4>当前单词进度（已维护在配置中）</h4>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      onResetProgress();
+                      setNotice("已将当前队列进度重置到第 1 词");
+                    }}
+                    disabled={queue.length === 0}
+                  >
+                    重置到第 1 词
+                  </button>
+                </div>
+
+                <div className="config-summary-grid">
+                  <div className="summary-tile">
+                    <span className="summary-label">当前单词</span>
+                    <strong className="summary-value">
+                      {currentWord ? `${currentWord.word}` : "无"}
+                    </strong>
+                    <span className="summary-sub">
+                      {queue.length > 0 ? `第 ${currentIndex + 1} / ${queue.length} 词` : "空队列"}
+                    </span>
+                  </div>
+                  <div className="summary-tile">
+                    <span className="summary-label">累计学习</span>
+                    <strong className="summary-value">{state.progress.learnedCount} / 850</strong>
+                    <span className="summary-sub">
+                      掌握 {state.progress.masteredCount} · 背错 {state.progress.wrongCount} · 重点{" "}
+                      {state.progress.starredCount}
+                    </span>
+                  </div>
+                  <div className="summary-tile">
+                    <span className="summary-label">自动播放配置</span>
+                    <strong className="summary-value">
+                      重复 {state.driving.wordRepeats} 次 · 思考 {state.driving.thinkSeconds}s
+                    </strong>
+                    <span className="summary-sub">
+                      {state.driving.autoNextWord ? "自动下一词" : "单次播报"} · 语速{" "}
+                      {state.driving.speechRate.toFixed(2)}x
+                    </span>
+                  </div>
+                  <div className="summary-tile">
+                    <span className="summary-label">断点与标签</span>
+                    <strong className="summary-value">
+                      {cursorCount} 视图断点 · {state.tags.length} 标签
+                    </strong>
+                    <span className="summary-sub">已记录 {annotatedCount} 个词条状态</span>
+                  </div>
+                </div>
+
+                {queue.length > 0 && (
+                  <form className="progress-jump-row" onSubmit={handleJumpProgress}>
+                    <label htmlFor="progress-jump-input">快速定位进度序号：</label>
+                    <input
+                      id="progress-jump-input"
+                      type="number"
+                      min={1}
+                      max={queue.length}
+                      value={jumpInput}
+                      onChange={(e) => setJumpInput(e.target.value)}
+                    />
+                    <button type="submit" className="secondary-btn small">
+                      跳转
+                    </button>
+                  </form>
+                )}
+              </section>
+
+              <section className="drawer-section">
+                <div className="section-head">
+                  <h4>配置预览与导出</h4>
+                  <span className="muted-text">{exportSizeKb} KB</span>
+                </div>
+                <p className="muted-text">
+                  导出配置包含单词进度、各筛选视图断点、标签与词条标注、以及自动播放参数。建议先预览确认内容后再导出。
+                </p>
+
+                <div className="backup-actions">
+                  <button
+                    type="button"
+                    className={previewOpen ? "secondary-btn" : "primary-btn"}
+                    onClick={() => setPreviewOpen((v) => !v)}
+                  >
+                    {previewOpen ? "收起配置预览" : "预览完整配置 JSON"}
+                  </button>
+
+                  {previewOpen && (
+                    <div className="json-preview-panel">
+                      <pre className="json-preview-box">{exportJson}</pre>
+                      <div className="preview-export-actions">
+                        <button
+                          type="button"
+                          className="primary-btn"
+                          onClick={handleConfirmDownload}
+                        >
+                          确认导出 JSON 文件
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary-btn"
+                          onClick={() => void handleCopyJson()}
+                        >
+                          复制 JSON
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section className="drawer-section">
+                <h4>导入配置与进度</h4>
+                <div className="import-box">
+                  <div className="chip-row">
+                    <button
+                      type="button"
+                      className={`chip ${importMode === "merge" ? "active" : ""}`}
+                      onClick={() => setImportMode("merge")}
+                    >
+                      合并导入（保留较新进度）
+                    </button>
+                    <button
+                      type="button"
+                      className={`chip ${importMode === "replace" ? "active" : ""}`}
+                      onClick={() => setImportMode("replace")}
+                    >
+                      覆盖恢复全部配置
+                    </button>
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    hidden
+                    onChange={handleImportFile}
+                  />
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    选择 JSON 文件导入
+                  </button>
+                </div>
+              </section>
+
+              <section className="drawer-section about-box">
+                <h4>关于与词库致谢</h4>
+                <p className="muted-text">
+                  基础词表源自 Charles Kay Ogden 1930 年发布的公共领域词表{" "}
+                  <em>Basic English (850 words)</em>；中文释义、核心画面、例句与同义词辨析整理参考自
+                  ogden.munch.love。
+                </p>
+                <p className="muted-text">
+                  安装提示：在 Android Chrome 浏览器菜单中点击“添加到主屏幕 / 安装应用”，即可获得全屏类原生体验并支持离线缓存。
+                </p>
+              </section>
+            </div>
+          )}
+        </div>
+
+        <div className="drawer-footer">
+          <button type="button" className="primary-btn full" onClick={onClose}>
+            完成（当前词列 {previewCount} 词）
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

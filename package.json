@@ -1,0 +1,15 @@
+{
+  "name": "ogden",
+  "private": true,
+  "scripts": {
+    "dev": "yarn --cwd web dev",
+    "build": "yarn --cwd web build",
+    "preview": "yarn --cwd web preview",
+    "typecheck": "yarn --cwd web typecheck",
+    "test": "yarn --cwd web test",
+    "format": "yarn --cwd web format",
+    "format:check": "yarn --cwd web format:check",
+    "check": "yarn --cwd web check",
+    "install": "yarn --cwd web install"
+  }
+}
