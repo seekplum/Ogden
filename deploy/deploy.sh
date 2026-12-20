@@ -165,7 +165,7 @@ print_usage() {
   ./deploy/deploy.sh vocab build sync vhost          # 首次上线并安装/重载 vhost
   ./deploy/deploy.sh build,sync                      # 仅重新构建并同步前端
   ./deploy/deploy.sh vhost                           # 仅更新 vhost 并热重载 nginx-proxy
-  ./deploy/deploy.sh audio --audio-scope core        # 仅生成核心维度离线音频（单词/中文/例句/拼写/例句中文/核心画面）
+  ./deploy/deploy.sh audio --audio-scope core        # 仅生成核心维度离线音频（单词/中文/例句/英文释义/拼写/例句中文/核心画面）
   ./deploy/deploy.sh audio --audio-scope all --audio-bg  # 后台生成全量音频并写日志
   ./deploy/deploy.sh audio --audio-limit 5 --audio-force # 抽样生成 5 条试听覆盖
   ./deploy/deploy.sh all --audio-concurrency 2       # 执行全流程并限制音频并发为 2
