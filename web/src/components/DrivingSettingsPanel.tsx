@@ -22,10 +22,10 @@ function fmtSeconds(value: number): string {
 
 function clampRate(value: number): number {
   if (!Number.isFinite(value)) return DRIVING_LIMITS.speechRate.min;
-  const stepped = Math.round(value / 0.05) * 0.05;
+  const stepped = Math.round(value / 0.1) * 0.1;
   return Math.min(
     DRIVING_LIMITS.speechRate.max,
-    Math.max(DRIVING_LIMITS.speechRate.min, Number(stepped.toFixed(2)))
+    Math.max(DRIVING_LIMITS.speechRate.min, Number(stepped.toFixed(1)))
   );
 }
 
@@ -154,7 +154,7 @@ export function DrivingSettingsPanel({
         </div>
         <div className="number-control-row">
           <div className="quick-nums">
-            {[0, 0.5, 1, 2, 3, 5, 8].map((sec) => (
+            {[0, 0.5, 1, 2, 3, 5].map((sec) => (
               <button
                 key={sec}
                 type="button"
@@ -310,18 +310,18 @@ export function DrivingSettingsPanel({
       <div className="setting-row column">
         <div className="setting-label-line">
           <span>播放语速</span>
-          <strong>{cfg.speechRate.toFixed(2)}x</strong>
+          <strong>{cfg.speechRate.toFixed(1)}x</strong>
         </div>
         <div className="number-control-row">
           <div className="quick-nums">
-            {[0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((rate) => (
+            {[0.5, 1.0, 1.5, 2.0, 2.5, 3.0].map((rate) => (
               <button
                 key={rate}
                 type="button"
                 className={`quick-num-btn ${cfg.speechRate === rate ? "active" : ""}`}
                 onClick={() => onUpdateDriving({ speechRate: rate })}
               >
-                {rate.toFixed(2)}x
+                {rate.toFixed(1)}x
               </button>
             ))}
           </div>
@@ -330,7 +330,7 @@ export function DrivingSettingsPanel({
               type="button"
               className="stepper-btn"
               onClick={() =>
-                onUpdateDriving({ speechRate: clampRate(cfg.speechRate - 0.05) })
+                onUpdateDriving({ speechRate: clampRate(cfg.speechRate - 0.1) })
               }
               aria-label="减慢语速"
             >
@@ -340,7 +340,7 @@ export function DrivingSettingsPanel({
               type="number"
               min={DRIVING_LIMITS.speechRate.min}
               max={DRIVING_LIMITS.speechRate.max}
-              step={0.05}
+              step={0.1}
               value={cfg.speechRate}
               onChange={(e) =>
                 onUpdateDriving({ speechRate: clampRate(Number(e.target.value)) })
@@ -351,7 +351,7 @@ export function DrivingSettingsPanel({
               type="button"
               className="stepper-btn"
               onClick={() =>
-                onUpdateDriving({ speechRate: clampRate(cfg.speechRate + 0.05) })
+                onUpdateDriving({ speechRate: clampRate(cfg.speechRate + 0.1) })
               }
               aria-label="加快语速"
             >
@@ -363,7 +363,7 @@ export function DrivingSettingsPanel({
           type="range"
           min={DRIVING_LIMITS.speechRate.min}
           max={DRIVING_LIMITS.speechRate.max}
-          step={0.05}
+          step={0.1}
           value={cfg.speechRate}
           onChange={(e) => onUpdateDriving({ speechRate: clampRate(Number(e.target.value)) })}
         />

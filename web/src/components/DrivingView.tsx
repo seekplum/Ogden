@@ -3,7 +3,14 @@ import { useDrivingPlayer, type DrivingPhase } from "../engine/useDrivingPlayer"
 import { type DrivingConfig, type PersistedStateV1 } from "../types/state";
 import { CATEGORY_MAP, type WordEntry } from "../types/vocab";
 import { DrivingSettingsSheet } from "./DrivingSettingsSheet";
-import { BackIcon, NextTrackIcon, PauseIcon, PlayIcon, SlidersIcon } from "./Icons";
+import {
+  BackIcon,
+  NextTrackIcon,
+  PauseIcon,
+  PlayIcon,
+  PrevTrackIcon,
+  SlidersIcon
+} from "./Icons";
 
 interface DrivingViewProps {
   state: PersistedStateV1;
@@ -200,6 +207,16 @@ export function DrivingView({
       )}
 
       <footer className="driving-controls">
+        <button
+          type="button"
+          className="drive-pad"
+          onClick={player.skipPrev}
+          disabled={queue.length <= 1}
+        >
+          <PrevTrackIcon size={24} />
+          <span className="pad-main">上一词</span>
+        </button>
+
         <button
           type="button"
           className={`drive-pad play-pad ${player.isPlaying ? "playing" : ""}`}

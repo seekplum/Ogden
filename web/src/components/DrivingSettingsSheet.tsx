@@ -14,7 +14,7 @@ export function DrivingSettingsSheet({
 }: DrivingSettingsSheetProps) {
   return (
     <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="drawer-sheet dark-sheet" onClick={(e) => e.stopPropagation()}>
+      <div className="drawer-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-handle" />
         <div className="drawer-header">
           <h3>播放节奏与语音配置</h3>

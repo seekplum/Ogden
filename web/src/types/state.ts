@@ -65,9 +65,9 @@ export interface WordProgress {
 
 export const DRIVING_LIMITS = {
   wordRepeats: { min: 1, max: 10 },
-  thinkSeconds: { min: 0, max: 30 },
-  revealSeconds: { min: 0, max: 15 },
-  speechRate: { min: 0.5, max: 2.0 }
+  thinkSeconds: { min: 0, max: 5 },
+  revealSeconds: { min: 0, max: 5 },
+  speechRate: { min: 0.5, max: 3.0 }
 } as const;
 
 export type ThemeMode = "system" | "light" | "dark";
@@ -121,13 +121,13 @@ export const DEFAULT_DRIVING_CONFIG: DrivingConfig = {
   wordRepeats: 2,
   speechRate: 1.0,
   thinkSeconds: 3,
-  revealSeconds: 2,
+  revealSeconds: 1,
   autoNextWord: true,
   autoStartOnEnter: true,
   speakZh: true,
   speakExample: true,
   loopQueue: true,
-  quickTagIds: ["wrong"]
+  quickTagIds: ["starred"]
 };
 
 export const DEFAULT_PROGRESS: WordProgress = {
@@ -153,6 +153,6 @@ export function createDefaultState(): PersistedStateV1 {
     progress: { ...DEFAULT_PROGRESS },
     driving: { ...DEFAULT_DRIVING_CONFIG },
     lastMode: "study",
-    autoSpeakOnCard: false
+    autoSpeakOnCard: true
   };
 }

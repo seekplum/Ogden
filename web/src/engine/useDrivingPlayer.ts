@@ -289,7 +289,7 @@ export function useDrivingPlayer({
           setCurrentRepeat(i + 1);
           await speechEngine.speak(word.zh, {
             lang: "zh-CN",
-            rate: Math.min(2.0, configRef.current.speechRate + 0.05),
+            rate: Math.min(3.0, configRef.current.speechRate + 0.05),
             audioUrl: word.audio.zh,
             signal
           });
@@ -304,7 +304,7 @@ export function useDrivingPlayer({
         if (word.core && !isStale()) {
           await speechEngine.speak(word.core, {
             lang: "zh-CN",
-            rate: Math.min(2.0, configRef.current.speechRate + 0.05),
+            rate: Math.min(3.0, configRef.current.speechRate + 0.05),
             audioUrl: word.audio.core,
             signal
           });
@@ -334,7 +334,7 @@ export function useDrivingPlayer({
           if (word.exampleZh) {
             await speechEngine.speak(word.exampleZh, {
               lang: "zh-CN",
-              rate: Math.min(2.0, configRef.current.speechRate + 0.05),
+              rate: Math.min(3.0, configRef.current.speechRate + 0.05),
               audioUrl: word.audio.exampleZh,
               signal
             });

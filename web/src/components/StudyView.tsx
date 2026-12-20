@@ -101,7 +101,7 @@ export function StudyView({
   ) => {
     setSpeakingKey(key);
     try {
-      await speechEngine.speak(text, { lang, audioUrl });
+      await speechEngine.speak(text, { lang, audioUrl, rate: state.driving.speechRate });
     } finally {
       setSpeakingKey((prev) => (prev === key ? null : prev));
     }
@@ -113,14 +113,19 @@ export function StudyView({
     try {
       await speechEngine.speak(entry.word, {
         lang: "en-US",
-        audioUrl: entry.audio.word
+        audioUrl: entry.audio.word,
+        rate: state.driving.speechRate
       });
       const spelled = entry.word
         .replace(/[^a-z]/gi, "")
         .split("")
         .join(", ");
       if (spelled) {
-        await speechEngine.speak(spelled, { lang: "en-US", audioUrl: entry.audio.spell });
+        await speechEngine.speak(spelled, {
+          lang: "en-US",
+          audioUrl: entry.audio.spell,
+          rate: state.driving.speechRate
+        });
       }
     } finally {
       setSpeakingKey((prev) => (prev === "word" ? null : prev));
@@ -133,12 +138,14 @@ export function StudyView({
     try {
       await speechEngine.speak(entry.example, {
         lang: "en-US",
-        audioUrl: entry.audio.example
+        audioUrl: entry.audio.example,
+        rate: state.driving.speechRate
       });
       if (entry.exampleZh) {
         await speechEngine.speak(entry.exampleZh, {
           lang: "zh-CN",
-          audioUrl: entry.audio.exampleZh
+          audioUrl: entry.audio.exampleZh,
+          rate: state.driving.speechRate
         });
       }
     } finally {

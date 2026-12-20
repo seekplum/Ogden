@@ -188,6 +188,25 @@ export function ShareIcon({ size = 18 }: { size?: number }) {
   );
 }
 
+export function PrevTrackIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polygon points="19 4 9 12 19 20 19 4" fill="currentColor" />
+      <line x1="5" y1="5" x2="5" y2="19" />
+    </svg>
+  );
+}
+
 export function NextTrackIcon({ size = 22 }: { size?: number }) {
   return (
     <svg

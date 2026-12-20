@@ -497,11 +497,11 @@ export function useStudyStore() {
       next.wordRepeats = Math.min(10, Math.max(1, Math.round(next.wordRepeats || 1)));
       const clampTenth = (v: number, min: number, max: number) =>
         Math.min(max, Math.max(min, Number((Math.round(v * 10) / 10).toFixed(1))));
-      next.thinkSeconds = clampTenth(next.thinkSeconds ?? 0, 0, 30);
-      next.revealSeconds = clampTenth(next.revealSeconds ?? 0, 0, 15);
+      next.thinkSeconds = clampTenth(next.thinkSeconds ?? 0, 0, 5);
+      next.revealSeconds = clampTenth(next.revealSeconds ?? 0, 0, 5);
       next.speechRate = Math.min(
-        2.0,
-        Math.max(0.5, Number((next.speechRate || 1).toFixed(2)))
+        3.0,
+        Math.max(0.5, Number((next.speechRate || 1).toFixed(1)))
       );
       if (Array.isArray(next.quickTagIds)) {
         next.quickTagIds = Array.from(

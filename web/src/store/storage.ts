@@ -124,7 +124,10 @@ export function sanitizeState(raw: unknown): PersistedStateV1 {
       typeof rawDriving.speechRate === "number" && Number.isFinite(rawDriving.speechRate)
         ? Math.min(
             DRIVING_LIMITS.speechRate.max,
-            Math.max(DRIVING_LIMITS.speechRate.min, Number(rawDriving.speechRate.toFixed(2)))
+            Math.max(
+              DRIVING_LIMITS.speechRate.min,
+              Number((Math.round(rawDriving.speechRate * 10) / 10).toFixed(1))
+            )
           )
         : DEFAULT_DRIVING_CONFIG.speechRate,
     thinkSeconds: clampTenth(
