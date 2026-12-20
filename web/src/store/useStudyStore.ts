@@ -520,6 +520,27 @@ export function useStudyStore() {
     setState((prev) => {
       const next = { ...prev.driving, ...patch };
       next.wordRepeats = Math.min(10, Math.max(1, Math.round(next.wordRepeats || 1)));
+      const clampRepeats = (value: number | undefined, fallback: number) => {
+        const safe = typeof value === "number" && Number.isFinite(value) ? value : fallback;
+        return Math.min(10, Math.max(1, Math.round(safe)));
+      };
+      // 从基础配置切到高级配置时，以当前共享重复次数作为各项独立配置的起点
+      if (!prev.driving.advancedConfig && next.advancedConfig) {
+        if (patch.zhRepeats === undefined) next.zhRepeats = next.wordRepeats;
+        if (patch.exampleRepeats === undefined) next.exampleRepeats = next.wordRepeats;
+        if (patch.exampleZhRepeats === undefined) next.exampleZhRepeats = next.wordRepeats;
+        if (patch.spellRepeats === undefined) next.spellRepeats = 1;
+        if (patch.coreRepeats === undefined) next.coreRepeats = 1;
+        if (patch.speakWord === undefined) next.speakWord = true;
+        if (patch.speakSpell === undefined) next.speakSpell = true;
+        if (patch.speakCore === undefined) next.speakCore = true;
+        if (patch.speakExampleZh === undefined) next.speakExampleZh = true;
+      }
+      next.zhRepeats = clampRepeats(next.zhRepeats, next.wordRepeats);
+      next.spellRepeats = clampRepeats(next.spellRepeats, 1);
+      next.coreRepeats = clampRepeats(next.coreRepeats, 1);
+      next.exampleRepeats = clampRepeats(next.exampleRepeats, next.wordRepeats);
+      next.exampleZhRepeats = clampRepeats(next.exampleZhRepeats, next.exampleRepeats);
       const clampTenth = (v: number, min: number, max: number) =>
         Math.min(max, Math.max(min, Number((Math.round(v * 10) / 10).toFixed(1))));
       next.thinkSeconds = clampTenth(next.thinkSeconds ?? 0, 0, 5);

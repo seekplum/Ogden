@@ -5,12 +5,14 @@ import { DrivingSettingsPanel } from "./DrivingSettingsPanel";
 interface DrivingSettingsSheetProps {
   state: PersistedStateV1;
   onUpdateDriving: (patch: Partial<DrivingConfig>) => void;
+  onToggleAutoSpeak?: (enabled: boolean) => void;
   onClose: () => void;
 }
 
 export function DrivingSettingsSheet({
   state,
   onUpdateDriving,
+  onToggleAutoSpeak,
   onClose
 }: DrivingSettingsSheetProps) {
   useEffect(() => {
@@ -43,7 +45,11 @@ export function DrivingSettingsSheet({
           </button>
         </div>
         <div className="drawer-body">
-          <DrivingSettingsPanel state={state} onUpdateDriving={onUpdateDriving} />
+          <DrivingSettingsPanel
+            state={state}
+            onUpdateDriving={onUpdateDriving}
+            onToggleAutoSpeak={onToggleAutoSpeak}
+          />
         </div>
         <div className="drawer-footer">
           <button type="button" className="primary-btn full" onClick={onClose}>

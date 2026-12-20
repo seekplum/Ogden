@@ -3,6 +3,7 @@ import { useDrivingPlayer, type DrivingPhase } from "../engine/useDrivingPlayer"
 import { type DrivingConfig, type PersistedStateV1 } from "../types/state";
 import { CATEGORY_MAP, getWordLengthTier, type WordEntry } from "../types/vocab";
 import { DrivingSettingsSheet } from "./DrivingSettingsSheet";
+import type { DrawerTab } from "./FilterDrawer";
 import {
   BackIcon,
   NextTrackIcon,
@@ -23,6 +24,8 @@ interface DrivingViewProps {
   onMarkReviewed: (wordId: string) => void;
   onToggleTag: (wordId: string, tagId: string) => void;
   onUpdateDriving: (patch: Partial<DrivingConfig>) => void;
+  onToggleAutoSpeak: (enabled: boolean) => void;
+  onOpenDrawer: (tab?: DrawerTab) => void;
   onExitDriving: () => void;
 }
 
@@ -37,6 +40,10 @@ function phaseLabel(
       return totalRepeats > 1
         ? `朗读单词（第 ${currentRepeat}/${totalRepeats} 次）`
         : "正在朗读单词…";
+    case "speak_spell":
+      return totalRepeats > 1
+        ? `拼读字母（第 ${currentRepeat}/${totalRepeats} 次）`
+        : "正在拼读字母…";
     case "think_pause":
       return `思考回忆 ${Math.ceil(countdown)}s`;
     case "reveal_back":
@@ -67,6 +74,8 @@ export function DrivingView({
   onMarkReviewed,
   onToggleTag,
   onUpdateDriving,
+  onToggleAutoSpeak,
+  onOpenDrawer,
   onExitDriving
 }: DrivingViewProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -127,11 +136,12 @@ export function DrivingView({
 
         <button
           type="button"
-          className="driving-pill-btn icon-only"
-          onClick={() => setSettingsOpen(true)}
-          aria-label="播放节奏设置"
+          className="driving-pill-btn"
+          onClick={() => onOpenDrawer("settings")}
+          aria-label="打开配置"
         >
           <SlidersIcon size={18} />
+          <span>配置</span>
         </button>
       </header>
 
@@ -146,7 +156,12 @@ export function DrivingView({
           <>
             <div className="driving-meta-bar">
               <div className="driving-phase-pill" data-phase={player.phase}>
-                {phaseLabel(player.phase, player.countdown, player.currentRepeat, cfg.wordRepeats)}
+                {phaseLabel(
+                  player.phase,
+                  player.countdown,
+                  player.currentRepeat,
+                  player.currentRepeatTotal
+                )}
               </div>
               <button
                 type="button"
@@ -156,8 +171,8 @@ export function DrivingView({
                   setSettingsOpen(true);
                 }}
               >
-                重复 {cfg.wordRepeats} 次 · 思考 {cfg.thinkSeconds}s ·{" "}
-                {cfg.autoNextWord ? "自动下一词" : "单次播报"}
+                {cfg.advancedConfig ? "高级配置" : `重复 ${cfg.wordRepeats} 次`} · 思考{" "}
+                {cfg.thinkSeconds}s · {cfg.autoNextWord ? "自动下一词" : "单次播报"}
               </button>
             </div>
 
@@ -253,6 +268,7 @@ export function DrivingView({
         <DrivingSettingsSheet
           state={state}
           onUpdateDriving={onUpdateDriving}
+          onToggleAutoSpeak={onToggleAutoSpeak}
           onClose={() => setSettingsOpen(false)}
         />
       )}

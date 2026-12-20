@@ -56,24 +56,60 @@ export function App() {
     setDrawerOpen(true);
   };
 
+  const drawer = (
+    <FilterDrawer
+      open={drawerOpen}
+      initialTab={drawerTab}
+      state={store.state}
+      queue={store.queue}
+      currentIndex={store.currentIndex}
+      currentWord={store.currentWord}
+      tagCounts={store.tagCounts}
+      onClose={() => setDrawerOpen(false)}
+      onUpdateFilter={store.updateFilter}
+      onReshuffle={store.reshuffle}
+      onCreateTag={store.createTag}
+      onUpdateTag={store.updateTag}
+      onDeleteTag={store.deleteTag}
+      onJumpToIndex={store.jumpToIndex}
+      onResetProgress={store.resetCurrentProgress}
+      onImportBackup={store.importBackup}
+      syncEndpoint={store.syncEndpoint}
+      syncStatus={store.syncStatus}
+      syncError={store.syncError}
+      lastSyncedAt={store.lastSyncedAt}
+      onConnectSync={store.connectSync}
+      onCreateSync={store.createSync}
+      onDisconnectSync={store.disconnectSync}
+      onSyncNow={store.syncNow}
+      onUpdateDriving={store.updateDriving}
+      onToggleAutoSpeak={store.setAutoSpeakOnCard}
+    />
+  );
+
   if (store.state.lastMode === "driving") {
     return (
-      <DrivingView
-        state={store.state}
-        queue={store.queue}
-        currentIndex={store.currentIndex}
-        currentWord={store.currentWord}
-        autoStart={store.state.driving.autoStartOnEnter}
-        onGoNext={store.goNext}
-        onGoPrev={store.goPrev}
-        onMarkReviewed={store.markReviewed}
-        onToggleTag={store.toggleWordTag}
-        onUpdateDriving={store.updateDriving}
-        onExitDriving={() => {
-          speechEngine.stop();
-          store.setMode("study");
-        }}
-      />
+      <>
+        <DrivingView
+          state={store.state}
+          queue={store.queue}
+          currentIndex={store.currentIndex}
+          currentWord={store.currentWord}
+          autoStart={store.state.driving.autoStartOnEnter}
+          onGoNext={store.goNext}
+          onGoPrev={store.goPrev}
+          onMarkReviewed={store.markReviewed}
+          onToggleTag={store.toggleWordTag}
+          onUpdateDriving={store.updateDriving}
+          onToggleAutoSpeak={store.setAutoSpeakOnCard}
+          onOpenDrawer={openDrawer}
+          onExitDriving={() => {
+            speechEngine.stop();
+            store.setMode("study");
+          }}
+        />
+        {drawer}
+      </>
     );
   }
 
@@ -109,34 +145,7 @@ export function App() {
         onResetFilter={() => store.updateFilter(() => ({ ...DEFAULT_FILTER }))}
       />
 
-      <FilterDrawer
-        open={drawerOpen}
-        initialTab={drawerTab}
-        state={store.state}
-        queue={store.queue}
-        currentIndex={store.currentIndex}
-        currentWord={store.currentWord}
-        tagCounts={store.tagCounts}
-        onClose={() => setDrawerOpen(false)}
-        onUpdateFilter={store.updateFilter}
-        onReshuffle={store.reshuffle}
-        onCreateTag={store.createTag}
-        onUpdateTag={store.updateTag}
-        onDeleteTag={store.deleteTag}
-        onJumpToIndex={store.jumpToIndex}
-        onResetProgress={store.resetCurrentProgress}
-        onImportBackup={store.importBackup}
-        syncEndpoint={store.syncEndpoint}
-        syncStatus={store.syncStatus}
-        syncError={store.syncError}
-        lastSyncedAt={store.lastSyncedAt}
-        onConnectSync={store.connectSync}
-        onCreateSync={store.createSync}
-        onDisconnectSync={store.disconnectSync}
-        onSyncNow={store.syncNow}
-        onUpdateDriving={store.updateDriving}
-        onToggleAutoSpeak={store.setAutoSpeakOnCard}
-      />
+      {drawer}
 
       {shareToast && <div className="app-toast">{shareToast}</div>}
     </>

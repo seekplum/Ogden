@@ -925,7 +925,8 @@ button:disabled {
   border: 1px solid var(--line);
 }
 
-.driving-phase-pill[data-phase="speak_word"] {
+.driving-phase-pill[data-phase="speak_word"],
+.driving-phase-pill[data-phase="speak_spell"] {
   color: var(--phase-word);
   border-color: rgba(56, 189, 248, 0.4);
 }
@@ -1657,6 +1658,13 @@ button:disabled {
   height: 22px;
   accent-color: var(--primary);
   flex-shrink: 0;
+}
+
+.segment-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
 }
 
 .setting-sub {

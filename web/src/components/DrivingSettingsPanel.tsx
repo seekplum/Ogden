@@ -96,6 +96,92 @@ function SpeechRateSetting({ label, value, onChange }: SpeechRateSettingProps) {
   );
 }
 
+interface RepeatControlProps {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}
+
+function RepeatControl({ label, value, onChange }: RepeatControlProps) {
+  const setValue = (next: number) =>
+    onChange(clampNumber(next, DRIVING_LIMITS.wordRepeats.min, DRIVING_LIMITS.wordRepeats.max));
+  return (
+    <div className="number-control-row">
+      <div className="quick-nums">
+        {[1, 2, 3, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            className={`quick-num-btn ${value === n ? "active" : ""}`}
+            onClick={() => onChange(n)}
+          >
+            {n}次
+          </button>
+        ))}
+      </div>
+      <div className="stepper-box">
+        <button
+          type="button"
+          className="stepper-btn"
+          onClick={() => setValue(value - 1)}
+          aria-label={`减少${label}`}
+        >
+          −
+        </button>
+        <input
+          type="number"
+          min={DRIVING_LIMITS.wordRepeats.min}
+          max={DRIVING_LIMITS.wordRepeats.max}
+          value={value}
+          onChange={(e) => setValue(Number(e.target.value))}
+          onFocus={(e) => e.target.select()}
+          aria-label={`自定义${label}`}
+        />
+        <button
+          type="button"
+          className="stepper-btn"
+          onClick={() => setValue(value + 1)}
+          aria-label={`增加${label}`}
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface AdvancedSegmentSettingProps {
+  label: string;
+  sub?: string;
+  enabled: boolean;
+  onToggle: (enabled: boolean) => void;
+  repeat: number;
+  onRepeatChange: (value: number) => void;
+}
+
+function AdvancedSegmentSetting({
+  label,
+  sub,
+  enabled,
+  onToggle,
+  repeat,
+  onRepeatChange
+}: AdvancedSegmentSettingProps) {
+  return (
+    <div className="setting-row column">
+      <div className="setting-label-line">
+        <label className="segment-toggle-label">
+          <input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} />
+          <span>{label}</span>
+        </label>
+        <strong>{enabled ? `${repeat} 次` : "已关闭"}</strong>
+      </div>
+      {sub && <div className="setting-sub">{sub}</div>}
+      {enabled && <RepeatControl label={label} value={repeat} onChange={onRepeatChange} />}
+    </div>
+  );
+}
+
 export function DrivingSettingsPanel({
   state,
   onUpdateDriving,
@@ -143,77 +229,76 @@ export function DrivingSettingsPanel({
         />
       </label>
 
-      <div className="setting-row column">
-        <div className="setting-label-line">
-          <span>单词、释义与例句重复次数</span>
-          <strong>{cfg.wordRepeats} 次</strong>
+      <label className="setting-row">
+        <div>
+          <div>高级配置</div>
+          <div className="setting-sub">开启后可独立控制每个朗读项目的开关与重复次数</div>
         </div>
-        <div className="number-control-row">
-          <div className="quick-nums">
-            {[1, 2, 3, 5].map((n) => (
-              <button
-                key={n}
-                type="button"
-                className={`quick-num-btn ${cfg.wordRepeats === n ? "active" : ""}`}
-                onClick={() => onUpdateDriving({ wordRepeats: n })}
-              >
-                {n}次
-              </button>
-            ))}
+        <input
+          type="checkbox"
+          checked={cfg.advancedConfig}
+          onChange={(e) => onUpdateDriving({ advancedConfig: e.target.checked })}
+        />
+      </label>
+
+      {cfg.advancedConfig ? (
+        <>
+          <AdvancedSegmentSetting
+            label="朗读英文单词"
+            enabled={cfg.speakWord}
+            onToggle={(enabled) => onUpdateDriving({ speakWord: enabled })}
+            repeat={cfg.wordRepeats}
+            onRepeatChange={(value) => onUpdateDriving({ wordRepeats: value })}
+          />
+          <AdvancedSegmentSetting
+            label="拼读字母"
+            enabled={cfg.speakSpell}
+            onToggle={(enabled) => onUpdateDriving({ speakSpell: enabled })}
+            repeat={cfg.spellRepeats}
+            onRepeatChange={(value) => onUpdateDriving({ spellRepeats: value })}
+          />
+          <AdvancedSegmentSetting
+            label="朗读中文释义"
+            enabled={cfg.speakZh}
+            onToggle={(enabled) => onUpdateDriving({ speakZh: enabled })}
+            repeat={cfg.zhRepeats}
+            onRepeatChange={(value) => onUpdateDriving({ zhRepeats: value })}
+          />
+          <AdvancedSegmentSetting
+            label="朗读核心画面"
+            enabled={cfg.speakCore}
+            onToggle={(enabled) => onUpdateDriving({ speakCore: enabled })}
+            repeat={cfg.coreRepeats}
+            onRepeatChange={(value) => onUpdateDriving({ coreRepeats: value })}
+          />
+          <AdvancedSegmentSetting
+            label="朗读英文例句"
+            enabled={cfg.speakExample}
+            onToggle={(enabled) => onUpdateDriving({ speakExample: enabled })}
+            repeat={cfg.exampleRepeats}
+            onRepeatChange={(value) => onUpdateDriving({ exampleRepeats: value })}
+          />
+          <AdvancedSegmentSetting
+            label="朗读例句中文"
+            enabled={cfg.speakExampleZh}
+            onToggle={(enabled) => onUpdateDriving({ speakExampleZh: enabled })}
+            repeat={cfg.exampleZhRepeats}
+            onRepeatChange={(value) => onUpdateDriving({ exampleZhRepeats: value })}
+          />
+        </>
+      ) : (
+        <div className="setting-row column">
+          <div className="setting-label-line">
+            <span>单词、释义与例句重复次数</span>
+            <strong>{cfg.wordRepeats} 次</strong>
           </div>
-          <div className="stepper-box">
-            <button
-              type="button"
-              className="stepper-btn"
-              onClick={() =>
-                onUpdateDriving({
-                  wordRepeats: clampNumber(
-                    cfg.wordRepeats - 1,
-                    DRIVING_LIMITS.wordRepeats.min,
-                    DRIVING_LIMITS.wordRepeats.max
-                  )
-                })
-              }
-              aria-label="减少重复次数"
-            >
-              −
-            </button>
-            <input
-              type="number"
-              min={DRIVING_LIMITS.wordRepeats.min}
-              max={DRIVING_LIMITS.wordRepeats.max}
-              value={cfg.wordRepeats}
-              onChange={(e) =>
-                onUpdateDriving({
-                  wordRepeats: clampNumber(
-                    Number(e.target.value),
-                    DRIVING_LIMITS.wordRepeats.min,
-                    DRIVING_LIMITS.wordRepeats.max
-                  )
-                })
-              }
-              onFocus={(e) => e.target.select()}
-              aria-label="自定义重复次数"
-            />
-            <button
-              type="button"
-              className="stepper-btn"
-              onClick={() =>
-                onUpdateDriving({
-                  wordRepeats: clampNumber(
-                    cfg.wordRepeats + 1,
-                    DRIVING_LIMITS.wordRepeats.min,
-                    DRIVING_LIMITS.wordRepeats.max
-                  )
-                })
-              }
-              aria-label="增加重复次数"
-            >
-              +
-            </button>
-          </div>
+          <RepeatControl
+            label="重复次数"
+            value={cfg.wordRepeats}
+            onChange={(value) => onUpdateDriving({ wordRepeats: value })}
+          />
         </div>
-      </div>
+      )}
 
       <div className="setting-row column">
         <div className="setting-label-line">
@@ -388,23 +473,27 @@ export function DrivingSettingsPanel({
         onChange={(rate) => onUpdateDriving({ zhSpeechRate: rate })}
       />
 
-      <label className="setting-row">
-        <span>朗读中文释义</span>
-        <input
-          type="checkbox"
-          checked={cfg.speakZh}
-          onChange={(e) => onUpdateDriving({ speakZh: e.target.checked })}
-        />
-      </label>
+      {!cfg.advancedConfig && (
+        <>
+          <label className="setting-row">
+            <span>朗读中文释义</span>
+            <input
+              type="checkbox"
+              checked={cfg.speakZh}
+              onChange={(e) => onUpdateDriving({ speakZh: e.target.checked })}
+            />
+          </label>
 
-      <label className="setting-row">
-        <span>朗读英文例句</span>
-        <input
-          type="checkbox"
-          checked={cfg.speakExample}
-          onChange={(e) => onUpdateDriving({ speakExample: e.target.checked })}
-        />
-      </label>
+          <label className="setting-row">
+            <span>朗读英文例句</span>
+            <input
+              type="checkbox"
+              checked={cfg.speakExample}
+              onChange={(e) => onUpdateDriving({ speakExample: e.target.checked })}
+            />
+          </label>
+        </>
+      )}
 
       <label className="setting-row">
         <span>队列播完自动循环</span>

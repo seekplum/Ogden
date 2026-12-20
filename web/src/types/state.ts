@@ -50,6 +50,17 @@ export interface DrivingConfig {
   speakExample: boolean;
   loopQueue: boolean;
   quickTagIds: string[];
+  /** 高级配置：开启后各朗读环节可独立开关与设置重复次数 */
+  advancedConfig: boolean;
+  speakWord: boolean;
+  speakSpell: boolean;
+  spellRepeats: number;
+  zhRepeats: number;
+  speakCore: boolean;
+  coreRepeats: number;
+  exampleRepeats: number;
+  speakExampleZh: boolean;
+  exampleZhRepeats: number;
 }
 
 export interface WordProgress {
@@ -129,7 +140,17 @@ export const DEFAULT_DRIVING_CONFIG: DrivingConfig = {
   speakZh: true,
   speakExample: true,
   loopQueue: true,
-  quickTagIds: ["starred"]
+  quickTagIds: ["starred"],
+  advancedConfig: false,
+  speakWord: true,
+  speakSpell: true,
+  spellRepeats: 1,
+  zhRepeats: 2,
+  speakCore: true,
+  coreRepeats: 1,
+  exampleRepeats: 2,
+  speakExampleZh: true,
+  exampleZhRepeats: 2
 };
 
 export const DEFAULT_PROGRESS: WordProgress = {

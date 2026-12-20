@@ -130,14 +130,18 @@ export function sanitizeState(raw: unknown): PersistedStateV1 {
     rawDriving.speechRate,
     DEFAULT_DRIVING_CONFIG.enSpeechRate
   );
+  const wordRepeats = clampInt(
+    rawDriving.wordRepeats,
+    DRIVING_LIMITS.wordRepeats.min,
+    DRIVING_LIMITS.wordRepeats.max,
+    DEFAULT_DRIVING_CONFIG.wordRepeats
+  );
+  const clampRepeats = (val: unknown, fallbackVal: number) =>
+    clampInt(val, DRIVING_LIMITS.wordRepeats.min, DRIVING_LIMITS.wordRepeats.max, fallbackVal);
+  const exampleRepeats = clampRepeats(rawDriving.exampleRepeats, wordRepeats);
   const driving = {
     ...DEFAULT_DRIVING_CONFIG,
-    wordRepeats: clampInt(
-      rawDriving.wordRepeats,
-      DRIVING_LIMITS.wordRepeats.min,
-      DRIVING_LIMITS.wordRepeats.max,
-      DEFAULT_DRIVING_CONFIG.wordRepeats
-    ),
+    wordRepeats,
     enSpeechRate: clampSpeechRate(rawDriving.enSpeechRate, legacySpeechRate),
     zhSpeechRate: clampSpeechRate(rawDriving.zhSpeechRate, legacySpeechRate),
     thinkSeconds: clampTenth(
@@ -158,6 +162,18 @@ export function sanitizeState(raw: unknown): PersistedStateV1 {
     speakZh: typeof rawDriving.speakZh === "boolean" ? rawDriving.speakZh : true,
     speakExample: typeof rawDriving.speakExample === "boolean" ? rawDriving.speakExample : true,
     loopQueue: typeof rawDriving.loopQueue === "boolean" ? rawDriving.loopQueue : true,
+    advancedConfig:
+      typeof rawDriving.advancedConfig === "boolean" ? rawDriving.advancedConfig : false,
+    speakWord: typeof rawDriving.speakWord === "boolean" ? rawDriving.speakWord : true,
+    speakSpell: typeof rawDriving.speakSpell === "boolean" ? rawDriving.speakSpell : true,
+    spellRepeats: clampRepeats(rawDriving.spellRepeats, DEFAULT_DRIVING_CONFIG.spellRepeats),
+    zhRepeats: clampRepeats(rawDriving.zhRepeats, wordRepeats),
+    speakCore: typeof rawDriving.speakCore === "boolean" ? rawDriving.speakCore : true,
+    coreRepeats: clampRepeats(rawDriving.coreRepeats, DEFAULT_DRIVING_CONFIG.coreRepeats),
+    exampleRepeats,
+    speakExampleZh:
+      typeof rawDriving.speakExampleZh === "boolean" ? rawDriving.speakExampleZh : true,
+    exampleZhRepeats: clampRepeats(rawDriving.exampleZhRepeats, exampleRepeats),
     quickTagIds: (() => {
       const raw = (rawDriving as { quickTagIds?: unknown; quickTagId?: unknown }).quickTagIds;
       if (Array.isArray(raw)) {

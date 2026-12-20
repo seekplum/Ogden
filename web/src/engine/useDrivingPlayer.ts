@@ -8,6 +8,7 @@ import { ScreenWakeLockController } from "./wakeLock";
 export type DrivingPhase =
   | "idle"
   | "speak_word"
+  | "speak_spell"
   | "think_pause"
   | "reveal_back"
   | "speak_example"
@@ -85,6 +86,7 @@ export function useDrivingPlayer({
   const [isBackRevealed, setIsBackRevealed] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [currentRepeat, setCurrentRepeat] = useState(1);
+  const [currentRepeatTotal, setCurrentRepeatTotal] = useState(1);
   const [cycleNonce, setCycleNonce] = useState(0);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [wakeLockSupported, setWakeLockSupported] = useState(true);
@@ -111,7 +113,8 @@ export function useDrivingPlayer({
 
   const currentWordId = currentWord?.id ?? null;
 
-  useEffect(() => {
+  // 布局阶段创建，确保下方进入自动播放的布局副作用能立即启用常亮锁
+  useLayoutEffect(() => {
     const controller = new ScreenWakeLockController(setWakeLockActive);
     wakeLockRef.current = controller;
     setWakeLockSupported(controller.isSupported);
@@ -157,6 +160,17 @@ export function useDrivingPlayer({
       void wakeLockRef.current?.enable();
     }
   }, [autoStart, currentWord]);
+
+  // 播放状态与屏幕常亮锁保持一致，避免自动开始播报时漏锁导致一段时间后熄屏
+  useEffect(() => {
+    const controller = wakeLockRef.current;
+    if (!controller) return;
+    if (isPlaying) {
+      void controller.enable();
+    } else {
+      void controller.disable();
+    }
+  }, [isPlaying]);
 
   const togglePlay = useCallback(() => {
     if (isPlaying) {
@@ -254,49 +268,110 @@ export function useDrivingPlayer({
 
     const runCycle = async () => {
       const cfg = configRef.current;
-      const repeats = Math.min(10, Math.max(1, Math.round(cfg.wordRepeats || 1)));
+      const clampRepeats = (value: number | undefined, fallback: number) => {
+        const safe = typeof value === "number" && Number.isFinite(value) ? value : fallback;
+        return Math.min(10, Math.max(1, Math.round(safe)));
+      };
+      const sharedRepeats = clampRepeats(cfg.wordRepeats, 1);
+      // 基础配置沿用共享重复次数；高级配置下各朗读环节按独立开关与重复次数执行
+      const plan = cfg.advancedConfig
+        ? {
+            speakWord: cfg.speakWord,
+            wordRepeats: sharedRepeats,
+            speakSpell: cfg.speakSpell,
+            spellRepeats: clampRepeats(cfg.spellRepeats, 1),
+            speakZh: cfg.speakZh,
+            zhRepeats: clampRepeats(cfg.zhRepeats, sharedRepeats),
+            speakCore: cfg.speakCore,
+            coreRepeats: clampRepeats(cfg.coreRepeats, 1),
+            speakExample: cfg.speakExample,
+            exampleRepeats: clampRepeats(cfg.exampleRepeats, sharedRepeats),
+            speakExampleZh: cfg.speakExampleZh,
+            exampleZhRepeats: clampRepeats(cfg.exampleZhRepeats, sharedRepeats)
+          }
+        : {
+            speakWord: true,
+            wordRepeats: sharedRepeats,
+            speakSpell: true,
+            spellRepeats: 1,
+            speakZh: cfg.speakZh,
+            zhRepeats: sharedRepeats,
+            speakCore: cfg.speakZh,
+            coreRepeats: 1,
+            speakExample: cfg.speakExample,
+            exampleRepeats: sharedRepeats,
+            speakExampleZh: true,
+            exampleZhRepeats: sharedRepeats
+          };
+
+      const sayRepeated = async (
+        text: string,
+        options: { lang: "en-US" | "zh-CN"; rate: number; audioUrl?: string },
+        times: number,
+        phase: DrivingPhase
+      ): Promise<boolean> => {
+        const total = Math.max(1, times);
+        setPhase(phase);
+        setCurrentRepeatTotal(total);
+        for (let i = 0; i < total; i++) {
+          if (isStale()) return false;
+          setCurrentRepeat(i + 1);
+          if (!(await say(text, options))) return false;
+          if (i + 1 < total) {
+            const ok = await waitWithCountdown(0.55, signal, () => {});
+            if (!ok || isStale()) return false;
+          }
+        }
+        return true;
+      };
+
       setIsBackRevealed(false);
       setCountdown(0);
       setPhase("speak_word");
+      setCurrentRepeat(1);
+      setCurrentRepeatTotal(plan.wordRepeats);
 
       // 1. 朗读英文单词 (1 ~ 10 次可自定义)
-      for (let i = 0; i < repeats; i++) {
-        if (isStale()) return;
-        setCurrentRepeat(i + 1);
+      if (plan.speakWord) {
         if (
-          !(await say(word.word, {
-            lang: "en-US",
-            rate: configRef.current.enSpeechRate,
-            audioUrl: word.audio.word
-          }))
+          !(await sayRepeated(
+            word.word,
+            {
+              lang: "en-US",
+              rate: configRef.current.enSpeechRate,
+              audioUrl: word.audio.word
+            },
+            plan.wordRepeats,
+            "speak_word"
+          ))
         )
           return;
-        if (i + 1 < repeats) {
-          const ok = await waitWithCountdown(0.55, signal, () => {});
-          if (!ok || isStale()) return;
-        }
       }
 
-      // 1b. 单词读完后拼读一遍字母
+      // 1b. 单词读完后拼读字母
       const spelled = word.word
         .replace(/[^a-z]/gi, "")
         .split("")
         .join(", ");
-      if (spelled && !isStale()) {
-        setPhase("speak_word");
+      if (plan.speakSpell && spelled && !isStale()) {
         if (
-          !(await say(spelled, {
-            lang: "en-US",
-            rate: configRef.current.enSpeechRate,
-            audioUrl: word.audio.spell
-          }))
+          !(await sayRepeated(
+            spelled,
+            {
+              lang: "en-US",
+              rate: configRef.current.enSpeechRate,
+              audioUrl: word.audio.spell
+            },
+            plan.spellRepeats,
+            "speak_spell"
+          ))
         )
           return;
         const ok = await waitWithCountdown(0.4, signal, () => {});
         if (!ok || isStale()) return;
       }
 
-      // 2. 思考留白 (0 ~ 30 秒可自定义)
+      // 2. 思考留白 (0 ~ 5 秒可自定义)
       const thinkSec = Math.max(0, configRef.current.thinkSeconds);
       if (thinkSec > 0) {
         setPhase("think_pause");
@@ -306,66 +381,70 @@ export function useDrivingPlayer({
         if (!thinkOk || isStale()) return;
       }
 
-      // 3. 自动翻面并播报中文释义（与单词共享重复次数） + 可选英文例句
+      // 3. 自动翻面并播报中文释义 + 核心画面 + 可选英文例句
       setIsBackRevealed(true);
       setPhase("reveal_back");
       setCountdown(0);
+      setCurrentRepeat(1);
+      setCurrentRepeatTotal(plan.zhRepeats);
       markReviewedRef.current(word.id);
 
-      const latestCfg = configRef.current;
-      if (latestCfg.speakZh) {
-        const zhRepeats = Math.min(10, Math.max(1, Math.round(latestCfg.wordRepeats || 1)));
-        for (let i = 0; i < zhRepeats; i++) {
-          if (isStale()) return;
-          setCurrentRepeat(i + 1);
-          if (
-            !(await say(word.zh, {
+      if (plan.speakZh) {
+        if (
+          !(await sayRepeated(
+            word.zh,
+            {
               lang: "zh-CN",
               rate: configRef.current.zhSpeechRate,
               audioUrl: word.audio.zh
-            }))
-          )
-            return;
-          if (i + 1 < zhRepeats) {
-            const ok = await waitWithCountdown(0.55, signal, () => {});
-            if (!ok || isStale()) return;
-          }
-        }
+            },
+            plan.zhRepeats,
+            "reveal_back"
+          ))
+        )
+          return;
+      }
 
-        // 中文释义播完后补读核心画面描述一次
-        if (word.core && !isStale()) {
-          if (
-            !(await say(word.core, {
+      if (plan.speakCore && word.core && !isStale()) {
+        if (
+          !(await sayRepeated(
+            word.core,
+            {
               lang: "zh-CN",
               rate: configRef.current.zhSpeechRate,
               audioUrl: word.audio.core
-            }))
-          )
-            return;
-        }
+            },
+            plan.coreRepeats,
+            "reveal_back"
+          ))
+        )
+          return;
       }
 
-      if (configRef.current.speakExample && word.example) {
-        const exampleRepeats = Math.min(
-          10,
-          Math.max(1, Math.round(configRef.current.wordRepeats || 1))
-        );
+      const enExampleRepeats = plan.speakExample && word.example ? plan.exampleRepeats : 0;
+      const zhExampleRepeats =
+        plan.speakExampleZh && word.exampleZh ? plan.exampleZhRepeats : 0;
+      const exampleCycles = Math.max(enExampleRepeats, zhExampleRepeats);
+      if (exampleCycles > 0) {
         setPhase("speak_example");
+        setCurrentRepeatTotal(exampleCycles);
         await waitWithCountdown(0.35, signal, () => {});
         if (isStale()) return;
-        for (let i = 0; i < exampleRepeats; i++) {
+        for (let i = 0; i < exampleCycles; i++) {
           if (isStale()) return;
           setCurrentRepeat(i + 1);
-          if (
-            !(await say(word.example, {
-              lang: "en-US",
-              rate: configRef.current.enSpeechRate,
-              audioUrl: word.audio.example
-            }))
-          )
-            return;
+          if (i < enExampleRepeats) {
+            if (
+              !(await say(word.example, {
+                lang: "en-US",
+                rate: configRef.current.enSpeechRate,
+                audioUrl: word.audio.example
+              }))
+            )
+              return;
+          }
           // 英文例句后接着播中文译文
-          if (word.exampleZh) {
+          if (i < zhExampleRepeats && word.exampleZh) {
             if (
               !(await say(word.exampleZh, {
                 lang: "zh-CN",
@@ -375,7 +454,7 @@ export function useDrivingPlayer({
             )
               return;
           }
-          if (i + 1 < exampleRepeats) {
+          if (i + 1 < exampleCycles) {
             const ok = await waitWithCountdown(0.55, signal, () => {});
             if (!ok || isStale()) return;
           }
@@ -390,7 +469,7 @@ export function useDrivingPlayer({
         return;
       }
 
-      // 4. 切换停顿 (0 ~ 15 秒可自定义)
+      // 4. 切换停顿 (0 ~ 5 秒可自定义)
       const revealSec = Math.max(0, configRef.current.revealSeconds);
       if (revealSec > 0) {
         setPhase("next_pause");
@@ -435,6 +514,7 @@ export function useDrivingPlayer({
     isBackRevealed,
     countdown,
     currentRepeat,
+    currentRepeatTotal,
     wakeLockActive,
     wakeLockSupported,
     start,
