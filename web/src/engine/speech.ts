@@ -93,7 +93,7 @@ class HybridSpeechEngine {
 
     this.stop();
 
-    const rate = Math.min(1.5, Math.max(0.65, options.rate ?? 1.0));
+    const rate = Math.min(2.0, Math.max(0.5, options.rate ?? 1.0));
 
     if (options.audioUrl) {
       const ok = await this.playStaticAudio(options.audioUrl, rate, options.signal);

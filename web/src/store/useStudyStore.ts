@@ -13,11 +13,14 @@ import { buildQueue, getFilterSignature, resolveCursorIndex } from "./filter";
 import { loadState, mergeStates, parseBackupJson, saveState } from "./storage";
 import {
   getSyncEndpoint,
+  getSyncEndpointFromUrl,
   mergeForSync,
-  normalizeSyncEndpoint,
   pullRemoteState,
   pushRemoteState,
+  generateSyncToken,
+  resolveSyncInput,
   saveSyncEndpoint,
+  tokenToEndpoint,
   type SyncStatus
 } from "./sync";
 
@@ -32,8 +35,15 @@ export function useStudyStore() {
   // 防止给当前词打标（如标为已掌握）时在“排除已掌握”筛选下突然跳词
   const [pinnedWordId, setPinnedWordId] = useState<string | null>(null);
 
-  // 云端同步：仅在初始拉取成功后才允许推送，避免空状态覆盖远端
-  const [syncEndpoint, setSyncEndpoint] = useState<string | null>(() => getSyncEndpoint());
+  // 云端同步：仅在初始拉取成功后才允许推送，避免空状态覆盖远端；URL 携带 ?sync= 时优先一键连接
+  const [syncEndpoint, setSyncEndpoint] = useState<string | null>(() => {
+    const fromUrl = getSyncEndpointFromUrl();
+    if (fromUrl) {
+      saveSyncEndpoint(fromUrl);
+      return fromUrl;
+    }
+    return getSyncEndpoint();
+  });
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(syncEndpoint ? "pulling" : "off");
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
@@ -244,15 +254,40 @@ export function useStudyStore() {
     };
   }, [syncEndpoint, runPull, doPush]);
 
-  const connectSync = useCallback((rawInput: string): boolean => {
-    const normalized = normalizeSyncEndpoint(rawInput);
-    if (!normalized) return false;
-    saveSyncEndpoint(normalized);
+  const applySyncEndpoint = useCallback((endpoint: string) => {
+    saveSyncEndpoint(endpoint);
     syncEnabledRef.current = false;
     setSyncError(null);
-    setSyncEndpoint(normalized);
-    return true;
+    setSyncEndpoint(endpoint);
   }, []);
+
+  // 加入已有同步：仅接受完整链接/地址
+  const connectSync = useCallback(
+    async (rawInput: string): Promise<string | null> => {
+      const { endpoint } = resolveSyncInput(rawInput);
+      if (!endpoint) return "请输入完整的同步链接或地址";
+      applySyncEndpoint(endpoint);
+      return null;
+    },
+    [applySyncEndpoint]
+  );
+
+  // 创建新同步空间：token 仅随机生成，附带防重检查
+  const createSync = useCallback(async (): Promise<string | null> => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const endpoint = tokenToEndpoint(generateSyncToken());
+      if (!endpoint) continue;
+      try {
+        const remote = await pullRemoteState(endpoint);
+        if (remote) continue; // 极小概率撞车，重新生成
+      } catch (e) {
+        return e instanceof Error ? e.message : "无法连接同步服务";
+      }
+      applySyncEndpoint(endpoint);
+      return null;
+    }
+    return "生成 token 冲突，请重试";
+  }, [applySyncEndpoint]);
 
   const disconnectSync = useCallback(() => {
     saveSyncEndpoint(null);
@@ -423,7 +458,7 @@ export function useStudyStore() {
         },
         driving: {
           ...prev.driving,
-          quickTagId: prev.driving.quickTagId === tagId ? "wrong" : prev.driving.quickTagId
+          quickTagIds: prev.driving.quickTagIds.filter((id) => id !== tagId)
         }
       };
     });
@@ -460,9 +495,21 @@ export function useStudyStore() {
     setState((prev) => {
       const next = { ...prev.driving, ...patch };
       next.wordRepeats = Math.min(10, Math.max(1, Math.round(next.wordRepeats || 1)));
-      next.thinkSeconds = Math.min(30, Math.max(0, Math.round(next.thinkSeconds ?? 0)));
-      next.revealSeconds = Math.min(15, Math.max(0, Math.round(next.revealSeconds ?? 0)));
-      next.speechRate = Math.min(1.25, Math.max(0.75, Number((next.speechRate || 1).toFixed(2))));
+      const clampTenth = (v: number, min: number, max: number) =>
+        Math.min(max, Math.max(min, Number((Math.round(v * 10) / 10).toFixed(1))));
+      next.thinkSeconds = clampTenth(next.thinkSeconds ?? 0, 0, 30);
+      next.revealSeconds = clampTenth(next.revealSeconds ?? 0, 0, 15);
+      next.speechRate = Math.min(
+        2.0,
+        Math.max(0.5, Number((next.speechRate || 1).toFixed(2)))
+      );
+      if (Array.isArray(next.quickTagIds)) {
+        next.quickTagIds = Array.from(
+          new Set(next.quickTagIds.filter((id) => typeof id === "string"))
+        );
+      } else {
+        next.quickTagIds = [];
+      }
       return {
         ...prev,
         driving: next
@@ -537,6 +584,7 @@ export function useStudyStore() {
     syncError,
     lastSyncedAt,
     connectSync,
+    createSync,
     disconnectSync,
     syncNow
   };

@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildQueue } from "../store/filter";
 import { buildBackupJson } from "../store/storage";
-import type { SyncStatus } from "../store/sync";
+import { buildSyncShareUrl, type SyncStatus } from "../store/sync";
 import { ALL_WORDS } from "../store/useStudyStore";
 import {
   DEFAULT_FILTER,
   TAG_COLORS,
+  type DrivingConfig,
   type FilterQuery,
   type PersistedStateV1,
   type TagColorKey
 } from "../types/state";
 import { CATEGORIES, type WordEntry } from "../types/vocab";
+import { DrivingSettingsPanel } from "./DrivingSettingsPanel";
 import { ShuffleIcon } from "./Icons";
 
-export type DrawerTab = "filter" | "tags" | "backup";
+export type DrawerTab = "filter" | "tags" | "backup" | "settings";
 
 interface FilterDrawerProps {
   open: boolean;
@@ -35,9 +37,12 @@ interface FilterDrawerProps {
   syncStatus: SyncStatus;
   syncError: string | null;
   lastSyncedAt: number | null;
-  onConnectSync: (url: string) => boolean;
+  onConnectSync: (input: string) => Promise<string | null>;
+  onCreateSync: () => Promise<string | null>;
   onDisconnectSync: () => void;
   onSyncNow: () => void;
+  onUpdateDriving: (patch: Partial<DrivingConfig>) => void;
+  onToggleAutoSpeak: (enabled: boolean) => void;
 }
 
 export function FilterDrawer({
@@ -61,16 +66,23 @@ export function FilterDrawer({
   syncError,
   lastSyncedAt,
   onConnectSync,
+  onCreateSync,
   onDisconnectSync,
-  onSyncNow
+  onSyncNow,
+  onUpdateDriving,
+  onToggleAutoSpeak
 }: FilterDrawerProps) {
   const [tab, setTab] = useState<DrawerTab>(initialTab);
   const [newTagName, setNewTagName] = useState("");
   const [newTagColor, setNewTagColor] = useState<TagColorKey>("sky");
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [jsonCopied, setJsonCopied] = useState(false);
+  const [syncLinkCopied, setSyncLinkCopied] = useState(false);
   const [jumpInput, setJumpInput] = useState("");
   const [syncInput, setSyncInput] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncEditing, setSyncEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -158,27 +170,48 @@ export function FilterDrawer({
   const handleCopyJson = async () => {
     try {
       await navigator.clipboard.writeText(exportJson);
-      setNotice("已复制完整配置 JSON 到剪贴板");
+      setJsonCopied(true);
+      setTimeout(() => setJsonCopied(false), 2000);
     } catch {
       setNotice("复制失败，请手动选中预览框内容复制");
     }
   };
 
-  const handleConnectSync = (e: React.FormEvent) => {
+  const handleConnectSync = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (onConnectSync(syncInput)) {
-      setSyncInput("");
-      setNotice("已连接云端同步，正在拉取远端状态…");
-    } else {
-      setNotice("同步地址无效，请粘贴完整的 https://…/sync/<token> 地址");
+    if (syncBusy) return;
+    setSyncBusy(true);
+    try {
+      const err = await onConnectSync(syncInput);
+      if (err) {
+        setNotice(err);
+      } else {
+        setSyncInput("");
+        setSyncEditing(false);
+        setNotice("已连接云端同步，正在拉取远端状态…");
+      }
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleCreateSync = async () => {
+    if (syncBusy) return;
+    setSyncBusy(true);
+    try {
+      const err = await onCreateSync();
+      setNotice(err ?? "已创建新的同步空间，正在拉取远端状态…");
+    } finally {
+      setSyncBusy(false);
     }
   };
 
   const handleCopySyncEndpoint = async () => {
     if (!syncEndpoint) return;
     try {
-      await navigator.clipboard.writeText(syncEndpoint);
-      setNotice("已复制同步地址");
+      await navigator.clipboard.writeText(buildSyncShareUrl(syncEndpoint));
+      setSyncLinkCopied(true);
+      setTimeout(() => setSyncLinkCopied(false), 2000);
     } catch {
       setNotice("复制失败，请手动选中地址复制");
     }
@@ -191,7 +224,12 @@ export function FilterDrawer({
       : syncStatus === "error"
         ? `同步失败：${syncError ?? "未知错误"}`
         : lastSyncedAt
-          ? `已同步 · ${new Date(lastSyncedAt).toLocaleTimeString()}`
+          ? `已同步 · ${new Date(lastSyncedAt).toLocaleString("zh-CN", {
+              month: "numeric",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit"
+            })}`
           : "已连接";
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -243,6 +281,16 @@ export function FilterDrawer({
               }}
             >
               配置与备份
+            </button>
+            <button
+              type="button"
+              className={tab === "settings" ? "active" : ""}
+              onClick={() => {
+                setTab("settings");
+                setNotice(null);
+              }}
+            >
+              设置
             </button>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">
@@ -488,6 +536,19 @@ export function FilterDrawer({
             </div>
           )}
 
+          {tab === "settings" && (
+            <div className="drawer-section-list">
+              <section className="drawer-section">
+                <h4>播放节奏与语音配置</h4>
+                <DrivingSettingsPanel
+                  state={state}
+                  onUpdateDriving={onUpdateDriving}
+                  onToggleAutoSpeak={onToggleAutoSpeak}
+                />
+              </section>
+            </div>
+          )}
+
           {tab === "backup" && (
             <div className="drawer-section-list">
               <section className="drawer-section">
@@ -522,16 +583,6 @@ export function FilterDrawer({
                     <span className="summary-sub">
                       掌握 {state.progress.masteredCount} · 背错 {state.progress.wrongCount} · 重点{" "}
                       {state.progress.starredCount}
-                    </span>
-                  </div>
-                  <div className="summary-tile">
-                    <span className="summary-label">自动播放配置</span>
-                    <strong className="summary-value">
-                      重复 {state.driving.wordRepeats} 次 · 思考 {state.driving.thinkSeconds}s
-                    </strong>
-                    <span className="summary-sub">
-                      {state.driving.autoNextWord ? "自动下一词" : "单次播报"} · 语速{" "}
-                      {state.driving.speechRate.toFixed(2)}x
                     </span>
                   </div>
                   <div className="summary-tile">
@@ -595,7 +646,7 @@ export function FilterDrawer({
                           className="secondary-btn"
                           onClick={() => void handleCopyJson()}
                         >
-                          复制 JSON
+                          {jsonCopied ? "已复制 ✓" : "复制 JSON"}
                         </button>
                       </div>
                     </div>
@@ -606,36 +657,41 @@ export function FilterDrawer({
               <section className="drawer-section">
                 <h4>导入配置与进度</h4>
                 <div className="import-box">
-                  <div className="chip-row">
+                  <div className="import-actions">
                     <button
                       type="button"
                       className={`chip ${importMode === "merge" ? "active" : ""}`}
                       onClick={() => setImportMode("merge")}
                     >
-                      合并导入（保留较新进度）
+                      合并导入
                     </button>
                     <button
                       type="button"
                       className={`chip ${importMode === "replace" ? "active" : ""}`}
                       onClick={() => setImportMode("replace")}
                     >
-                      覆盖恢复全部配置
+                      覆盖恢复
+                    </button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      hidden
+                      onChange={handleImportFile}
+                    />
+                    <button
+                      type="button"
+                      className="secondary-btn small"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      选择 JSON 文件
                     </button>
                   </div>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="application/json,.json"
-                    hidden
-                    onChange={handleImportFile}
-                  />
-                  <button
-                    type="button"
-                    className="secondary-btn"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    选择 JSON 文件导入
-                  </button>
+                  <p className="muted-text">
+                    {importMode === "merge"
+                      ? "合并：保留较新进度，标签按名称去重"
+                      : "覆盖：用文件内容替换全部配置与进度"}
+                  </p>
                 </div>
               </section>
 
@@ -643,13 +699,13 @@ export function FilterDrawer({
                 <div className="section-head">
                   <h4>云端同步（多端共用）</h4>
                 </div>
-                {syncEndpoint ? (
+                {syncEndpoint && !syncEditing ? (
                   <div className="import-box">
                     <p className="muted-text sync-endpoint">{syncEndpoint}</p>
                     <p className={`muted-text ${syncStatus === "error" ? "sync-error-text" : ""}`}>
                       {syncStatusText}
                     </p>
-                    <div className="backup-actions">
+                    <div className="backup-actions sync-actions">
                       <button type="button" className="secondary-btn" onClick={onSyncNow}>
                         立即同步
                       </button>
@@ -658,7 +714,17 @@ export function FilterDrawer({
                         className="secondary-btn"
                         onClick={() => void handleCopySyncEndpoint()}
                       >
-                        复制同步地址
+                        {syncLinkCopied ? "已复制 ✓" : "复制同步链接"}
+                      </button>
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={() => {
+                          setSyncInput(syncEndpoint ?? "");
+                          setSyncEditing(true);
+                        }}
+                      >
+                        更换链接
                       </button>
                       <button type="button" className="danger-link" onClick={onDisconnectSync}>
                         断开同步
@@ -671,16 +737,38 @@ export function FilterDrawer({
                       <input
                         type="url"
                         inputMode="url"
-                        placeholder="粘贴同步地址（…/sync/<token>）"
+                        placeholder="粘贴同步链接或地址，支持他人分享的同步服务"
                         value={syncInput}
                         onChange={(e) => setSyncInput(e.target.value)}
                       />
-                      <button type="submit" className="primary-btn small">
-                        连接并同步
+                      <button type="submit" className="primary-btn small" disabled={syncBusy}>
+                        {syncBusy ? "连接中…" : "加入"}
                       </button>
+                      <button
+                        type="button"
+                        className="secondary-btn small"
+                        onClick={() => void handleCreateSync()}
+                        disabled={syncBusy || Boolean(syncEndpoint)}
+                      >
+                        创建新同步
+                      </button>
+                      {syncEditing && (
+                        <button
+                          type="button"
+                          className="link-btn"
+                          onClick={() => {
+                            setSyncEditing(false);
+                            setSyncInput("");
+                          }}
+                        >
+                          取消
+                        </button>
+                      )}
                     </form>
                     <p className="muted-text">
-                      在另一台设备上打开同一应用并粘贴相同地址即可共享进度、标签与配置；改动会自动防抖上传。
+                      {syncEndpoint
+                        ? "支持粘贴他人分享的任意同步服务链接，加入或切换同步空间。"
+                        : "token 随机生成；创建后点「复制同步链接」分享给其他设备，对方打开即自动同步。"}
                     </p>
                   </div>
                 )}

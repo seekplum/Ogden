@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { DrivingSettingsSheet } from "./components/DrivingSettingsSheet";
 import { DrivingView } from "./components/DrivingView";
 import { FilterDrawer, type DrawerTab } from "./components/FilterDrawer";
 import { StudyView } from "./components/StudyView";
 import { speechEngine } from "./engine/speech";
+import { buildSyncShareUrl, getSyncEndpoint } from "./store/sync";
 import { useStudyStore } from "./store/useStudyStore";
 import { DEFAULT_FILTER } from "./types/state";
 
@@ -11,7 +11,32 @@ export function App() {
   const store = useStudyStore();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("filter");
-  const [driveSettingsOpen, setDriveSettingsOpen] = useState(false);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+
+  const flashToast = (msg: string) => {
+    setShareToast(msg);
+    window.setTimeout(() => setShareToast(null), 2400);
+  };
+
+  // 分享：已配置同步则复制同步链接；未配置先创建同步空间（随机 token）再分享
+  const handleShare = async () => {
+    let endpoint = store.syncEndpoint ?? getSyncEndpoint();
+    if (!endpoint) {
+      const err = await store.createSync();
+      if (err) {
+        flashToast(err);
+        return;
+      }
+      endpoint = getSyncEndpoint();
+    }
+    if (!endpoint) return;
+    try {
+      await navigator.clipboard.writeText(buildSyncShareUrl(endpoint));
+      flashToast("已复制同步链接，其他设备打开即可同步进度");
+    } catch {
+      flashToast("复制失败，请到「配置与备份 → 云端同步」手动复制");
+    }
+  };
 
   const openDrawer = (tab: DrawerTab = "filter") => {
     setDrawerTab(tab);
@@ -57,7 +82,7 @@ export function App() {
         onToggleTag={store.toggleWordTag}
         onMarkReviewed={store.markReviewed}
         onOpenDrawer={openDrawer}
-        onOpenDrivingSettings={() => setDriveSettingsOpen(true)}
+        onShare={() => void handleShare()}
         onEnterDriving={() => {
           speechEngine.stop();
           speechEngine.unlock();
@@ -89,17 +114,14 @@ export function App() {
         syncError={store.syncError}
         lastSyncedAt={store.lastSyncedAt}
         onConnectSync={store.connectSync}
+        onCreateSync={store.createSync}
         onDisconnectSync={store.disconnectSync}
         onSyncNow={store.syncNow}
+        onUpdateDriving={store.updateDriving}
+        onToggleAutoSpeak={store.setAutoSpeakOnCard}
       />
 
-      {driveSettingsOpen && (
-        <DrivingSettingsSheet
-          state={store.state}
-          onUpdateDriving={store.updateDriving}
-          onClose={() => setDriveSettingsOpen(false)}
-        />
-      )}
+      {shareToast && <div className="app-toast">{shareToast}</div>}
     </>
   );
 }

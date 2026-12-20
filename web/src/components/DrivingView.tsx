@@ -76,14 +76,14 @@ export function DrivingView({
     markReviewed: onMarkReviewed
   });
 
-  const quickTag =
-    state.tags.find((t) => t.id === cfg.quickTagId) ?? state.tags[1] ?? state.tags[0];
+  const quickTags = cfg.quickTagIds
+    .map((id) => state.tags.find((t) => t.id === id))
+    .filter((t): t is NonNullable<typeof t> => Boolean(t));
   const currentTags = currentWord ? state.annotations[currentWord.id]?.tags ?? [] : [];
-  const quickTagActive = Boolean(currentWord && quickTag && currentTags.includes(quickTag.id));
 
-  const handleQuickTag = () => {
-    if (!currentWord || !quickTag) return;
-    onToggleTag(currentWord.id, quickTag.id);
+  const handleQuickTag = (tagId: string) => {
+    if (!currentWord) return;
+    onToggleTag(currentWord.id, tagId);
     navigator.vibrate?.(25);
   };
 
@@ -179,21 +179,27 @@ export function DrivingView({
         )}
       </main>
 
-      <footer className="driving-controls">
-        <button
-          type="button"
-          className={`drive-pad tag-pad color-${quickTag?.color ?? "rose"} ${
-            quickTagActive ? "active" : ""
-          }`}
-          onClick={handleQuickTag}
-          disabled={!currentWord}
-        >
-          <span className="pad-main">
-            {quickTagActive ? `已标${quickTag?.name}` : `标为${quickTag?.name}`}
-          </span>
-          <span className="pad-sub">不中断播报</span>
-        </button>
+      {quickTags.length > 0 && (
+        <div className="driving-quickbar">
+          {quickTags.map((tag) => {
+            const active = currentTags.includes(tag.id);
+            return (
+              <button
+                key={tag.id}
+                type="button"
+                className={`quick-tag-btn color-${tag.color} ${active ? "active" : ""}`}
+                onClick={() => handleQuickTag(tag.id)}
+                disabled={!currentWord}
+              >
+                <span className="tag-dot" />
+                {active ? `已标${tag.name}` : `标为${tag.name}`}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
+      <footer className="driving-controls">
         <button
           type="button"
           className={`drive-pad play-pad ${player.isPlaying ? "playing" : ""}`}

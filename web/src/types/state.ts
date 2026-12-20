@@ -48,7 +48,7 @@ export interface DrivingConfig {
   speakZh: boolean;
   speakExample: boolean;
   loopQueue: boolean;
-  quickTagId: string;
+  quickTagIds: string[];
 }
 
 export interface WordProgress {
@@ -67,7 +67,7 @@ export const DRIVING_LIMITS = {
   wordRepeats: { min: 1, max: 10 },
   thinkSeconds: { min: 0, max: 30 },
   revealSeconds: { min: 0, max: 15 },
-  speechRate: { min: 0.75, max: 1.25 }
+  speechRate: { min: 0.5, max: 2.0 }
 } as const;
 
 export type ThemeMode = "system" | "light" | "dark";
@@ -127,7 +127,7 @@ export const DEFAULT_DRIVING_CONFIG: DrivingConfig = {
   speakZh: true,
   speakExample: true,
   loopQueue: true,
-  quickTagId: "wrong"
+  quickTagIds: ["wrong"]
 };
 
 export const DEFAULT_PROGRESS: WordProgress = {

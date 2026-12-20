@@ -106,6 +106,11 @@ export function sanitizeState(raw: unknown): PersistedStateV1 {
     return Math.min(max, Math.max(min, Math.round(val)));
   };
 
+  const clampTenth = (val: unknown, min: number, max: number, fallbackVal: number): number => {
+    if (typeof val !== "number" || !Number.isFinite(val)) return fallbackVal;
+    return Math.min(max, Math.max(min, Number((Math.round(val * 10) / 10).toFixed(1))));
+  };
+
   const rawDriving = (obj.driving ?? {}) as Partial<PersistedStateV1["driving"]>;
   const driving = {
     ...DEFAULT_DRIVING_CONFIG,
@@ -122,13 +127,13 @@ export function sanitizeState(raw: unknown): PersistedStateV1 {
             Math.max(DRIVING_LIMITS.speechRate.min, Number(rawDriving.speechRate.toFixed(2)))
           )
         : DEFAULT_DRIVING_CONFIG.speechRate,
-    thinkSeconds: clampInt(
+    thinkSeconds: clampTenth(
       rawDriving.thinkSeconds,
       DRIVING_LIMITS.thinkSeconds.min,
       DRIVING_LIMITS.thinkSeconds.max,
       DEFAULT_DRIVING_CONFIG.thinkSeconds
     ),
-    revealSeconds: clampInt(
+    revealSeconds: clampTenth(
       rawDriving.revealSeconds,
       DRIVING_LIMITS.revealSeconds.min,
       DRIVING_LIMITS.revealSeconds.max,
@@ -140,10 +145,19 @@ export function sanitizeState(raw: unknown): PersistedStateV1 {
     speakZh: typeof rawDriving.speakZh === "boolean" ? rawDriving.speakZh : true,
     speakExample: typeof rawDriving.speakExample === "boolean" ? rawDriving.speakExample : true,
     loopQueue: typeof rawDriving.loopQueue === "boolean" ? rawDriving.loopQueue : true,
-    quickTagId:
-      typeof rawDriving.quickTagId === "string" && validTagIds.has(rawDriving.quickTagId)
-        ? rawDriving.quickTagId
-        : "wrong"
+    quickTagIds: (() => {
+      const raw = (rawDriving as { quickTagIds?: unknown; quickTagId?: unknown }).quickTagIds;
+      if (Array.isArray(raw)) {
+        return Array.from(
+          new Set(
+            raw.filter((id): id is string => typeof id === "string" && validTagIds.has(id))
+          )
+        );
+      }
+      const legacy = (rawDriving as { quickTagId?: unknown }).quickTagId;
+      if (typeof legacy === "string" && validTagIds.has(legacy)) return [legacy];
+      return [...DEFAULT_DRIVING_CONFIG.quickTagIds];
+    })()
   };
 
   const cursors: PersistedStateV1["cursors"] = {};

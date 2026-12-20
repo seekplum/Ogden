@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useDrivingPlayer } from "../engine/useDrivingPlayer";
+import { useEffect, useRef, useState } from "react";
 import { speechEngine } from "../engine/speech";
 import type { PersistedStateV1, ThemeMode } from "../types/state";
 import { CATEGORY_MAP, type WordEntry } from "../types/vocab";
@@ -7,9 +6,7 @@ import type { DrawerTab } from "./FilterDrawer";
 import {
   CarIcon,
   FilterIcon,
-  PauseIcon,
-  PlayIcon,
-  SlidersIcon,
+  ShareIcon,
   SpeakerIcon,
   SunMoonIcon
 } from "./Icons";
@@ -24,7 +21,7 @@ interface StudyViewProps {
   onToggleTag: (wordId: string, tagId: string) => void;
   onMarkReviewed: (wordId: string) => void;
   onOpenDrawer: (tab?: DrawerTab) => void;
-  onOpenDrivingSettings: () => void;
+  onShare: () => void;
   onEnterDriving: () => void;
   onCycleTheme: (next: ThemeMode) => void;
   onToggleAutoSpeak: (enabled: boolean) => void;
@@ -41,7 +38,7 @@ export function StudyView({
   onToggleTag,
   onMarkReviewed,
   onOpenDrawer,
-  onOpenDrivingSettings,
+  onShare,
   onEnterDriving,
   onCycleTheme,
   onToggleAutoSpeak,
@@ -51,26 +48,6 @@ export function StudyView({
   const [synsOpen, setSynsOpen] = useState(false);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-
-  // 学习页内嵌自动播报流程（与自动播放模式同一状态机），由底部按钮手动触发
-  const driverGoNext = useCallback(() => {
-    onNext();
-    return true;
-  }, [onNext]);
-  const driverGoPrev = useCallback(() => {
-    onPrev();
-    return true;
-  }, [onPrev]);
-  const driver = useDrivingPlayer({
-    queue,
-    currentIndex,
-    currentWord,
-    config: state.driving,
-    autoStart: false,
-    goNext: driverGoNext,
-    goPrev: driverGoPrev,
-    markReviewed: onMarkReviewed
-  });
 
   // 切词时重置翻面和同义词展开态，并按开关自动朗读当前单词
   useEffect(() => {
@@ -87,16 +64,11 @@ export function StudyView({
         nextWord.audio.exampleZh
       ]);
     }
-    if (state.autoSpeakOnCard && !driver.isPlaying) {
+    if (state.autoSpeakOnCard) {
       void speakWord(currentWord);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentWord?.id]);
-
-  // 自动播报流程中同步卡片翻面：揭晓后显示释义，进入下一词时回正面
-  useEffect(() => {
-    setFlipped(driver.isBackRevealed);
-  }, [driver.isBackRevealed]);
 
   // 桌面端键盘快捷键
   useEffect(() => {
@@ -278,11 +250,11 @@ export function StudyView({
           <button
             type="button"
             className="icon-btn"
-            onClick={onOpenDrivingSettings}
-            title="播放节奏设置"
-            aria-label="播放节奏设置"
+            onClick={onShare}
+            title="分享同步链接"
+            aria-label="分享同步链接"
           >
-            <SlidersIcon size={17} />
+            <ShareIcon size={17} />
           </button>
           <button
             type="button"
@@ -591,16 +563,6 @@ export function StudyView({
             disabled={queue.length <= 1}
           >
             ← 上一个
-          </button>
-          <button
-            type="button"
-            className={`nav-btn driver-btn ${driver.isPlaying ? "playing" : ""}`}
-            onClick={driver.togglePlay}
-            disabled={queue.length === 0}
-            title="按播放节奏自动播报当前词列（单词+拼写+释义+例句）"
-          >
-            {driver.isPlaying ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
-            {driver.isPlaying ? "暂停播报" : "自动播报"}
           </button>
           <button
             type="button"
