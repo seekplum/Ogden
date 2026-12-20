@@ -524,10 +524,12 @@ export function useStudyStore() {
         Math.min(max, Math.max(min, Number((Math.round(v * 10) / 10).toFixed(1))));
       next.thinkSeconds = clampTenth(next.thinkSeconds ?? 0, 0, 5);
       next.revealSeconds = clampTenth(next.revealSeconds ?? 0, 0, 5);
-      next.speechRate = Math.min(
-        3.0,
-        Math.max(0.5, Number((next.speechRate || 1).toFixed(1)))
-      );
+      const clampRate = (value: number | undefined) => {
+        const safe = typeof value === "number" && Number.isFinite(value) ? value : 1;
+        return Math.min(3.0, Math.max(0.5, Number(safe.toFixed(1))));
+      };
+      next.enSpeechRate = clampRate(next.enSpeechRate);
+      next.zhSpeechRate = clampRate(next.zhSpeechRate);
       if (Array.isArray(next.quickTagIds)) {
         next.quickTagIds = Array.from(
           new Set(next.quickTagIds.filter((id) => typeof id === "string"))

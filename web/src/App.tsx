@@ -87,10 +87,12 @@ export function App() {
         drawerOpen={drawerOpen}
         onNext={() => {
           speechEngine.stop();
+          speechEngine.unlock();
           store.goNext();
         }}
         onPrev={() => {
           speechEngine.stop();
+          speechEngine.unlock();
           store.goPrev();
         }}
         onToggleTag={store.toggleWordTag}

@@ -88,6 +88,7 @@ export function StudyView({
 
   const handleFlip = useCallback(() => {
     if (!currentWord) return;
+    speechEngine.unlock();
     const next = !flipped;
     setFlipped(next);
     if (next) onMarkReviewed(currentWord.id);
@@ -122,7 +123,11 @@ export function StudyView({
     const op = ++speakOpRef.current;
     setSpeakingKey(key);
     try {
-      await speechEngine.speak(text, { lang, audioUrl, rate: state.driving.speechRate });
+      await speechEngine.speak(text, {
+        lang,
+        audioUrl,
+        rate: lang === "zh-CN" ? state.driving.zhSpeechRate : state.driving.enSpeechRate
+      });
     } finally {
       if (speakOpRef.current === op) setSpeakingKey(null);
     }
@@ -133,12 +138,12 @@ export function StudyView({
     const op = ++speakOpRef.current;
     setSpeakingKey("word");
     try {
-      const completed = await speechEngine.speak(entry.word, {
+      const result = await speechEngine.speak(entry.word, {
         lang: "en-US",
         audioUrl: entry.audio.word,
-        rate: state.driving.speechRate
+        rate: state.driving.enSpeechRate
       });
-      if (!completed || speakOpRef.current !== op) return;
+      if (result !== "completed" || speakOpRef.current !== op) return;
       const spelled = entry.word
         .replace(/[^a-z]/gi, "")
         .split("")
@@ -147,7 +152,7 @@ export function StudyView({
         await speechEngine.speak(spelled, {
           lang: "en-US",
           audioUrl: entry.audio.spell,
-          rate: state.driving.speechRate
+          rate: state.driving.enSpeechRate
         });
       }
     } finally {
@@ -160,17 +165,17 @@ export function StudyView({
     const op = ++speakOpRef.current;
     setSpeakingKey("ex");
     try {
-      const completed = await speechEngine.speak(entry.example, {
+      const result = await speechEngine.speak(entry.example, {
         lang: "en-US",
         audioUrl: entry.audio.example,
-        rate: state.driving.speechRate
+        rate: state.driving.enSpeechRate
       });
-      if (!completed || speakOpRef.current !== op) return;
+      if (result !== "completed" || speakOpRef.current !== op) return;
       if (entry.exampleZh) {
         await speechEngine.speak(entry.exampleZh, {
           lang: "zh-CN",
           audioUrl: entry.audio.exampleZh,
-          rate: state.driving.speechRate
+          rate: state.driving.zhSpeechRate
         });
       }
     } finally {

@@ -111,7 +111,25 @@ export function sanitizeState(raw: unknown): PersistedStateV1 {
     return Math.min(max, Math.max(min, Number((Math.round(val * 10) / 10).toFixed(1))));
   };
 
-  const rawDriving = (obj.driving ?? {}) as Partial<PersistedStateV1["driving"]>;
+  const clampSpeechRate = (val: unknown, fallbackVal: number): number => {
+    if (typeof val !== "number" || !Number.isFinite(val)) return fallbackVal;
+    return Math.min(
+      DRIVING_LIMITS.speechRate.max,
+      Math.max(
+        DRIVING_LIMITS.speechRate.min,
+        Number((Math.round(val * 10) / 10).toFixed(1))
+      )
+    );
+  };
+
+  const rawDriving = (obj.driving ?? {}) as Partial<PersistedStateV1["driving"]> & {
+    speechRate?: unknown;
+  };
+  // 旧版仅有一个 speechRate，迁移时作为中英文共同初始语速
+  const legacySpeechRate = clampSpeechRate(
+    rawDriving.speechRate,
+    DEFAULT_DRIVING_CONFIG.enSpeechRate
+  );
   const driving = {
     ...DEFAULT_DRIVING_CONFIG,
     wordRepeats: clampInt(
@@ -120,16 +138,8 @@ export function sanitizeState(raw: unknown): PersistedStateV1 {
       DRIVING_LIMITS.wordRepeats.max,
       DEFAULT_DRIVING_CONFIG.wordRepeats
     ),
-    speechRate:
-      typeof rawDriving.speechRate === "number" && Number.isFinite(rawDriving.speechRate)
-        ? Math.min(
-            DRIVING_LIMITS.speechRate.max,
-            Math.max(
-              DRIVING_LIMITS.speechRate.min,
-              Number((Math.round(rawDriving.speechRate * 10) / 10).toFixed(1))
-            )
-          )
-        : DEFAULT_DRIVING_CONFIG.speechRate,
+    enSpeechRate: clampSpeechRate(rawDriving.enSpeechRate, legacySpeechRate),
+    zhSpeechRate: clampSpeechRate(rawDriving.zhSpeechRate, legacySpeechRate),
     thinkSeconds: clampTenth(
       rawDriving.thinkSeconds,
       DRIVING_LIMITS.thinkSeconds.min,

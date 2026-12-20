@@ -235,6 +235,23 @@ export function useDrivingPlayer({
 
     const isStale = () => signal.aborted || runTokenRef.current !== myToken;
 
+    // 统一处理朗读结果：自动播放被浏览器拦截时直接停到待机，不降级为系统语音
+    const say = async (
+      text: string,
+      options: { lang: "en-US" | "zh-CN"; rate: number; audioUrl?: string }
+    ): Promise<boolean> => {
+      const result = await speechEngine.speak(text, { ...options, signal });
+      if (isStale()) return false;
+      if (result === "blocked") {
+        setIsPlaying(false);
+        setPhase("idle");
+        setCountdown(0);
+        void wakeLockRef.current?.disable();
+        return false;
+      }
+      return result === "completed";
+    };
+
     const runCycle = async () => {
       const cfg = configRef.current;
       const repeats = Math.min(10, Math.max(1, Math.round(cfg.wordRepeats || 1)));
@@ -246,13 +263,14 @@ export function useDrivingPlayer({
       for (let i = 0; i < repeats; i++) {
         if (isStale()) return;
         setCurrentRepeat(i + 1);
-        await speechEngine.speak(word.word, {
-          lang: "en-US",
-          rate: configRef.current.speechRate,
-          audioUrl: word.audio.word,
-          signal
-        });
-        if (isStale()) return;
+        if (
+          !(await say(word.word, {
+            lang: "en-US",
+            rate: configRef.current.enSpeechRate,
+            audioUrl: word.audio.word
+          }))
+        )
+          return;
         if (i + 1 < repeats) {
           const ok = await waitWithCountdown(0.55, signal, () => {});
           if (!ok || isStale()) return;
@@ -266,13 +284,14 @@ export function useDrivingPlayer({
         .join(", ");
       if (spelled && !isStale()) {
         setPhase("speak_word");
-        await speechEngine.speak(spelled, {
-          lang: "en-US",
-          rate: configRef.current.speechRate,
-          audioUrl: word.audio.spell,
-          signal
-        });
-        if (isStale()) return;
+        if (
+          !(await say(spelled, {
+            lang: "en-US",
+            rate: configRef.current.enSpeechRate,
+            audioUrl: word.audio.spell
+          }))
+        )
+          return;
         const ok = await waitWithCountdown(0.4, signal, () => {});
         if (!ok || isStale()) return;
       }
@@ -299,13 +318,14 @@ export function useDrivingPlayer({
         for (let i = 0; i < zhRepeats; i++) {
           if (isStale()) return;
           setCurrentRepeat(i + 1);
-          await speechEngine.speak(word.zh, {
-            lang: "zh-CN",
-            rate: Math.min(3.0, configRef.current.speechRate + 0.05),
-            audioUrl: word.audio.zh,
-            signal
-          });
-          if (isStale()) return;
+          if (
+            !(await say(word.zh, {
+              lang: "zh-CN",
+              rate: configRef.current.zhSpeechRate,
+              audioUrl: word.audio.zh
+            }))
+          )
+            return;
           if (i + 1 < zhRepeats) {
             const ok = await waitWithCountdown(0.55, signal, () => {});
             if (!ok || isStale()) return;
@@ -314,13 +334,14 @@ export function useDrivingPlayer({
 
         // 中文释义播完后补读核心画面描述一次
         if (word.core && !isStale()) {
-          await speechEngine.speak(word.core, {
-            lang: "zh-CN",
-            rate: Math.min(3.0, configRef.current.speechRate + 0.05),
-            audioUrl: word.audio.core,
-            signal
-          });
-          if (isStale()) return;
+          if (
+            !(await say(word.core, {
+              lang: "zh-CN",
+              rate: configRef.current.zhSpeechRate,
+              audioUrl: word.audio.core
+            }))
+          )
+            return;
         }
       }
 
@@ -335,22 +356,24 @@ export function useDrivingPlayer({
         for (let i = 0; i < exampleRepeats; i++) {
           if (isStale()) return;
           setCurrentRepeat(i + 1);
-          await speechEngine.speak(word.example, {
-            lang: "en-US",
-            rate: configRef.current.speechRate,
-            audioUrl: word.audio.example,
-            signal
-          });
-          if (isStale()) return;
+          if (
+            !(await say(word.example, {
+              lang: "en-US",
+              rate: configRef.current.enSpeechRate,
+              audioUrl: word.audio.example
+            }))
+          )
+            return;
           // 英文例句后接着播中文译文
           if (word.exampleZh) {
-            await speechEngine.speak(word.exampleZh, {
-              lang: "zh-CN",
-              rate: Math.min(3.0, configRef.current.speechRate + 0.05),
-              audioUrl: word.audio.exampleZh,
-              signal
-            });
-            if (isStale()) return;
+            if (
+              !(await say(word.exampleZh, {
+                lang: "zh-CN",
+                rate: configRef.current.zhSpeechRate,
+                audioUrl: word.audio.exampleZh
+              }))
+            )
+              return;
           }
           if (i + 1 < exampleRepeats) {
             const ok = await waitWithCountdown(0.55, signal, () => {});

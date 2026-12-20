@@ -29,6 +29,73 @@ function clampRate(value: number): number {
   );
 }
 
+interface SpeechRateSettingProps {
+  label: string;
+  value: number;
+  onChange: (rate: number) => void;
+}
+
+function SpeechRateSetting({ label, value, onChange }: SpeechRateSettingProps) {
+  return (
+    <div className="setting-row column">
+      <div className="setting-label-line">
+        <span>{label}</span>
+        <strong>{value.toFixed(1)}x</strong>
+      </div>
+      <div className="number-control-row">
+        <div className="quick-nums">
+          {[0.5, 1.0, 1.5, 2.0, 2.5, 3.0].map((rate) => (
+            <button
+              key={rate}
+              type="button"
+              className={`quick-num-btn ${value === rate ? "active" : ""}`}
+              onClick={() => onChange(rate)}
+            >
+              {rate.toFixed(1)}x
+            </button>
+          ))}
+        </div>
+        <div className="stepper-box">
+          <button
+            type="button"
+            className="stepper-btn"
+            onClick={() => onChange(clampRate(value - 0.1))}
+            aria-label={`减慢${label}`}
+          >
+            −
+          </button>
+          <input
+            type="number"
+            min={DRIVING_LIMITS.speechRate.min}
+            max={DRIVING_LIMITS.speechRate.max}
+            step={0.1}
+            value={value}
+            onChange={(e) => onChange(clampRate(Number(e.target.value)))}
+            onFocus={(e) => e.target.select()}
+            aria-label={`自定义${label}`}
+          />
+          <button
+            type="button"
+            className="stepper-btn"
+            onClick={() => onChange(clampRate(value + 0.1))}
+            aria-label={`加快${label}`}
+          >
+            +
+          </button>
+        </div>
+      </div>
+      <input
+        type="range"
+        min={DRIVING_LIMITS.speechRate.min}
+        max={DRIVING_LIMITS.speechRate.max}
+        step={0.1}
+        value={value}
+        onChange={(e) => onChange(clampRate(Number(e.target.value)))}
+      />
+    </div>
+  );
+}
+
 export function DrivingSettingsPanel({
   state,
   onUpdateDriving,
@@ -310,68 +377,16 @@ export function DrivingSettingsPanel({
         </div>
       </div>
 
-      <div className="setting-row column">
-        <div className="setting-label-line">
-          <span>播放语速</span>
-          <strong>{cfg.speechRate.toFixed(1)}x</strong>
-        </div>
-        <div className="number-control-row">
-          <div className="quick-nums">
-            {[0.5, 1.0, 1.5, 2.0, 2.5, 3.0].map((rate) => (
-              <button
-                key={rate}
-                type="button"
-                className={`quick-num-btn ${cfg.speechRate === rate ? "active" : ""}`}
-                onClick={() => onUpdateDriving({ speechRate: rate })}
-              >
-                {rate.toFixed(1)}x
-              </button>
-            ))}
-          </div>
-          <div className="stepper-box">
-            <button
-              type="button"
-              className="stepper-btn"
-              onClick={() =>
-                onUpdateDriving({ speechRate: clampRate(cfg.speechRate - 0.1) })
-              }
-              aria-label="减慢语速"
-            >
-              −
-            </button>
-            <input
-              type="number"
-              min={DRIVING_LIMITS.speechRate.min}
-              max={DRIVING_LIMITS.speechRate.max}
-              step={0.1}
-              value={cfg.speechRate}
-              onChange={(e) =>
-                onUpdateDriving({ speechRate: clampRate(Number(e.target.value)) })
-              }
-              onFocus={(e) => e.target.select()}
-              aria-label="自定义播放语速"
-            />
-            <button
-              type="button"
-              className="stepper-btn"
-              onClick={() =>
-                onUpdateDriving({ speechRate: clampRate(cfg.speechRate + 0.1) })
-              }
-              aria-label="加快语速"
-            >
-              +
-            </button>
-          </div>
-        </div>
-        <input
-          type="range"
-          min={DRIVING_LIMITS.speechRate.min}
-          max={DRIVING_LIMITS.speechRate.max}
-          step={0.1}
-          value={cfg.speechRate}
-          onChange={(e) => onUpdateDriving({ speechRate: clampRate(Number(e.target.value)) })}
-        />
-      </div>
+      <SpeechRateSetting
+        label="英文语速"
+        value={cfg.enSpeechRate}
+        onChange={(rate) => onUpdateDriving({ enSpeechRate: rate })}
+      />
+      <SpeechRateSetting
+        label="中文语速"
+        value={cfg.zhSpeechRate}
+        onChange={(rate) => onUpdateDriving({ zhSpeechRate: rate })}
+      />
 
       <label className="setting-row">
         <span>朗读中文释义</span>

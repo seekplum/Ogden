@@ -5,7 +5,13 @@ export interface SpeakOptions {
   signal?: AbortSignal;
 }
 
+export type SpeakResult = "completed" | "cancelled" | "blocked";
+type StaticPlayResult = "played" | "blocked" | "failed";
+
 const PREFETCHED = new Set<string>();
+// 极短静音 WAV，用于在用户手势内对同一个 audio 元素完成移动端自动播放解锁
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 /**
  * 三级发音引擎：
@@ -19,6 +25,9 @@ class HybridSpeechEngine {
   private voicesLoaded = false;
   /** 播放代号：每次 stop() 或新的 speak() 递增，旧任务据此判定已被抢占，避免串台续播。 */
   private runId = 0;
+  private unlocked = false;
+  private unlockPromise: Promise<void> | null = null;
+  private playing = false;
 
   constructor() {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -40,19 +49,29 @@ class HybridSpeechEngine {
     return this.audioEl;
   }
 
-  /** 在用户手势点击回调中调用，提前解锁移动端浏览器的自动播放策略。 */
+  /** 在用户手势点击回调中调用，用静音片段提前解锁同一个 audio 元素的自动播放权限。 */
   unlock(): void {
+    if (this.unlocked || this.unlockPromise || this.activeReject || this.playing) return;
     try {
-      const probe = new Audio();
-      probe.muted = true;
-      const p = probe.play();
-      if (p) {
-        p.catch(() => {}).finally(() => {
-          probe.pause();
+      const audio = this.getAudio();
+      audio.muted = true;
+      audio.src = SILENT_WAV_DATA_URI;
+      const playPromise = audio.play();
+      this.unlockPromise = Promise.resolve(playPromise)
+        .then(() => {
+          this.unlocked = true;
+        })
+        .catch(() => {
+          // 解锁失败时保持未解锁状态，后续由用户手势内的直接播放继续尝试
+        })
+        .finally(() => {
+          audio.pause();
+          audio.removeAttribute("src");
+          audio.muted = false;
+          this.unlockPromise = null;
         });
-      }
     } catch {
-      // 忽略
+      this.unlockPromise = null;
     }
   }
 
@@ -63,7 +82,9 @@ class HybridSpeechEngine {
       this.activeReject = null;
       reject();
     }
-    if (this.audioEl) {
+    this.playing = false;
+    // 静音解锁探测本身很短，进行中时不要打断同一 audio 元素，避免解锁被 stop() 取消
+    if (this.audioEl && !this.unlockPromise) {
       this.audioEl.onended = null;
       this.audioEl.onerror = null;
       this.audioEl.pause();
@@ -89,11 +110,16 @@ class HybridSpeechEngine {
     }
   }
 
-  /** 返回 true 表示本次朗读正常播完；false 表示被新的朗读抢占、主动中断或文本为空。 */
-  async speak(text: string, options: SpeakOptions): Promise<boolean> {
+  /**
+   * 返回本次朗读结果：
+   * - completed：正常播完（静态 MP3 或兜底 Web Speech）
+   * - cancelled：被新的朗读抢占、主动中断或文本为空
+   * - blocked：静态音频存在但被浏览器自动播放策略拦截，此时不降级系统语音
+   */
+  async speak(text: string, options: SpeakOptions): Promise<SpeakResult> {
     const cleanText = text.trim();
-    if (!cleanText) return false;
-    if (options.signal?.aborted) return false;
+    if (!cleanText) return "cancelled";
+    if (options.signal?.aborted) return "cancelled";
 
     this.stop();
     const myRun = this.runId;
@@ -102,58 +128,72 @@ class HybridSpeechEngine {
     const rate = Math.min(3.0, Math.max(0.5, options.rate ?? 1.0));
 
     if (options.audioUrl) {
-      const ok = await this.playStaticAudio(options.audioUrl, rate, options.signal);
-      if (isCancelled()) return false;
-      if (ok) return true;
+      const result = await this.playStaticAudio(options.audioUrl, rate, options.signal);
+      if (isCancelled()) return "cancelled";
+      if (result === "played") return "completed";
+      if (result === "blocked") return "blocked";
     }
 
-    if (isCancelled()) return false;
+    if (isCancelled()) return "cancelled";
     await this.speakWithWebSpeech(cleanText, options.lang, rate, options.signal);
-    return !isCancelled();
+    return isCancelled() ? "cancelled" : "completed";
   }
 
-  private playStaticAudio(url: string, rate: number, signal?: AbortSignal): Promise<boolean> {
-    return new Promise<boolean>((resolve) => {
-      if (signal?.aborted) {
-        resolve(false);
-        return;
-      }
+  private async playStaticAudio(
+    url: string,
+    rate: number,
+    signal?: AbortSignal
+  ): Promise<StaticPlayResult> {
+    if (this.unlockPromise) await this.unlockPromise;
+    if (signal?.aborted) return "failed";
+
+    return new Promise<StaticPlayResult>((resolve) => {
       const audio = this.getAudio();
       let settled = false;
-      const finish = (ok: boolean) => {
+      const finish = (result: StaticPlayResult) => {
         if (settled) return;
         settled = true;
+        this.playing = false;
         window.clearTimeout(timer);
         audio.onended = null;
         audio.onerror = null;
         signal?.removeEventListener("abort", onAbort);
         if (this.activeReject === onAbort) this.activeReject = null;
-        resolve(ok);
+        resolve(result);
       };
 
       const onAbort = () => {
         audio.pause();
-        finish(false);
+        finish("failed");
       };
       this.activeReject = onAbort;
+      this.playing = true;
       signal?.addEventListener("abort", onAbort, { once: true });
 
       // 单步超时守护：防止极端网络阻塞状态机
       const timer = window.setTimeout(() => {
         audio.pause();
-        finish(false);
+        finish("failed");
       }, 14000);
 
       audio.muted = false;
-      audio.onended = () => finish(true);
-      audio.onerror = () => finish(false);
+      audio.onended = () => finish("played");
+      audio.onerror = () => finish("failed");
       audio.src = url;
       audio.playbackRate = rate;
       audio.currentTime = 0;
 
       const playPromise = audio.play();
       if (playPromise) {
-        playPromise.catch(() => finish(false));
+        playPromise
+          .then(() => {
+            this.unlocked = true;
+          })
+          .catch((err: unknown) => {
+            const name = (err as { name?: string } | null)?.name;
+            // 浏览器自动播放策略拦截：说明音频本身可用，不应降级为系统语音
+            finish(name === "NotAllowedError" ? "blocked" : "failed");
+          });
       }
     });
   }

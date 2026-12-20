@@ -40,7 +40,8 @@ export interface ViewCursor {
 
 export interface DrivingConfig {
   wordRepeats: number;
-  speechRate: number;
+  enSpeechRate: number;
+  zhSpeechRate: number;
   thinkSeconds: number;
   revealSeconds: number;
   autoNextWord: boolean;
@@ -119,7 +120,8 @@ export const DEFAULT_FILTER: FilterQuery = {
 
 export const DEFAULT_DRIVING_CONFIG: DrivingConfig = {
   wordRepeats: 2,
-  speechRate: 1.0,
+  enSpeechRate: 1.0,
+  zhSpeechRate: 1.0,
   thinkSeconds: 3,
   revealSeconds: 1,
   autoNextWord: true,
