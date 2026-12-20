@@ -28,6 +28,13 @@
   --tag-sky: #0ea5e9;
   --tag-violet: #8b5cf6;
   --tag-teal: #14b8a6;
+
+  /* 自动播放页语义色：浅色主题下需保证白底可读对比度 */
+  --driving-zh: #b45309;
+  --phase-word: #0369a1;
+  --phase-think: #b45309;
+  --phase-reveal: #047857;
+  --wakelock-on: #047857;
 }
 
 :root[data-theme="dark"] {
@@ -41,11 +48,24 @@
   --primary: #38bdf8;
   --primary-fg: #082f49;
 
+  /* 深色主题下提亮 5 大词类前景色，避免徽章文字与顶部色条在暗底上对比度不足 */
+  --op: #fb923c;
+  --gt: #4ade80;
+  --pt: #facc15;
+  --qg: #93c5fd;
+  --qo: #c4b5fd;
+
   --op-bg: rgba(180, 83, 9, 0.22);
   --gt-bg: rgba(22, 101, 52, 0.26);
   --pt-bg: rgba(161, 98, 7, 0.24);
   --qg-bg: rgba(30, 64, 175, 0.28);
   --qo-bg: rgba(124, 58, 237, 0.26);
+
+  --driving-zh: #fbbf24;
+  --phase-word: #38bdf8;
+  --phase-think: #fbbf24;
+  --phase-reveal: #34d399;
+  --wakelock-on: #34d399;
 }
 
 *,
@@ -164,6 +184,8 @@ button:disabled {
   color: #f8fafc;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 :root[data-theme="dark"] .drive-entry-btn {
@@ -363,6 +385,11 @@ button:disabled {
   gap: 12px;
 }
 
+/* 滚动容器内的直接子项不参与压缩，否则展开同义词等内容增高时会被挤扁裁切 */
+.card-back > * {
+  flex-shrink: 0;
+}
+
 .back-header {
   display: flex;
   align-items: flex-start;
@@ -493,10 +520,23 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 10px 12px;
   font-size: 13px;
   font-weight: 600;
+  text-align: left;
   background: var(--surface-subtle);
+}
+
+.syns-title {
+  min-width: 0;
+}
+
+.syns-action {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 .syns-list {
@@ -621,59 +661,71 @@ button:disabled {
 .color-teal .tag-dot { background: var(--tag-teal); }
 
 .dock-tag-btn.active.color-emerald,
-.chip.active.color-emerald {
+.chip.active.color-emerald,
+.quick-tag-btn.active.color-emerald {
   background: rgba(16, 185, 129, 0.16);
   border-color: var(--tag-emerald);
-  color: #059669;
+  color: #047857;
 }
 
 .dock-tag-btn.active.color-rose,
-.chip.active.color-rose {
+.chip.active.color-rose,
+.quick-tag-btn.active.color-rose {
   background: rgba(244, 63, 94, 0.16);
   border-color: var(--tag-rose);
-  color: #e11d48;
+  color: #be123c;
 }
 
 .dock-tag-btn.active.color-amber,
-.chip.active.color-amber {
+.chip.active.color-amber,
+.quick-tag-btn.active.color-amber {
   background: rgba(245, 158, 11, 0.18);
   border-color: var(--tag-amber);
-  color: #d97706;
+  color: #92400e;
 }
 
 .dock-tag-btn.active.color-sky,
-.chip.active.color-sky {
+.chip.active.color-sky,
+.quick-tag-btn.active.color-sky {
   background: rgba(14, 165, 233, 0.16);
   border-color: var(--tag-sky);
-  color: #0284c7;
+  color: #0369a1;
 }
 
 .dock-tag-btn.active.color-violet,
-.chip.active.color-violet {
+.chip.active.color-violet,
+.quick-tag-btn.active.color-violet {
   background: rgba(139, 92, 246, 0.16);
   border-color: var(--tag-violet);
-  color: #7c3aed;
+  color: #6d28d9;
 }
 
 .dock-tag-btn.active.color-teal,
-.chip.active.color-teal {
+.chip.active.color-teal,
+.quick-tag-btn.active.color-teal {
   background: rgba(20, 184, 166, 0.16);
   border-color: var(--tag-teal);
-  color: #0d9488;
+  color: #0f766e;
 }
 
 :root[data-theme="dark"] .dock-tag-btn.active.color-emerald,
-:root[data-theme="dark"] .chip.active.color-emerald { color: #34d399; }
+:root[data-theme="dark"] .chip.active.color-emerald,
+:root[data-theme="dark"] .quick-tag-btn.active.color-emerald { color: #34d399; }
 :root[data-theme="dark"] .dock-tag-btn.active.color-rose,
-:root[data-theme="dark"] .chip.active.color-rose { color: #fb7185; }
+:root[data-theme="dark"] .chip.active.color-rose,
+:root[data-theme="dark"] .quick-tag-btn.active.color-rose { color: #fb7185; }
 :root[data-theme="dark"] .dock-tag-btn.active.color-amber,
-:root[data-theme="dark"] .chip.active.color-amber { color: #fbbf24; }
+:root[data-theme="dark"] .chip.active.color-amber,
+:root[data-theme="dark"] .quick-tag-btn.active.color-amber { color: #fbbf24; }
 :root[data-theme="dark"] .dock-tag-btn.active.color-sky,
-:root[data-theme="dark"] .chip.active.color-sky { color: #38bdf8; }
+:root[data-theme="dark"] .chip.active.color-sky,
+:root[data-theme="dark"] .quick-tag-btn.active.color-sky { color: #38bdf8; }
 :root[data-theme="dark"] .dock-tag-btn.active.color-violet,
-:root[data-theme="dark"] .chip.active.color-violet { color: #a78bfa; }
+:root[data-theme="dark"] .chip.active.color-violet,
+:root[data-theme="dark"] .quick-tag-btn.active.color-violet { color: #a78bfa; }
 :root[data-theme="dark"] .dock-tag-btn.active.color-teal,
-:root[data-theme="dark"] .chip.active.color-teal { color: #2dd4bf; }
+:root[data-theme="dark"] .chip.active.color-teal,
+:root[data-theme="dark"] .quick-tag-btn.active.color-teal { color: #2dd4bf; }
 
 .dock-tag-btn.add {
   border-style: dashed;
@@ -786,7 +838,7 @@ button:disabled {
 }
 
 .wakelock-dot.on {
-  color: #34d399;
+  color: var(--wakelock-on);
 }
 
 .wakelock-dot.on::before {
@@ -826,12 +878,24 @@ button:disabled {
 }
 
 /* 空间充足时垂直居中；内容超高时可从顶部完整滚动，避免被居中裁切或压住底部操作区 */
+.driving-stage > * {
+  flex-shrink: 0;
+}
+
 .driving-stage > :first-child {
   margin-top: auto;
 }
 
 .driving-stage > :last-child {
   margin-bottom: auto;
+}
+
+.driving-empty {
+  margin: auto;
+  padding: 24px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--text-muted);
 }
 
 .driving-meta-bar {
@@ -862,18 +926,18 @@ button:disabled {
 }
 
 .driving-phase-pill[data-phase="speak_word"] {
-  color: #38bdf8;
+  color: var(--phase-word);
   border-color: rgba(56, 189, 248, 0.4);
 }
 
 .driving-phase-pill[data-phase="think_pause"] {
-  color: #fbbf24;
+  color: var(--phase-think);
   border-color: rgba(251, 191, 36, 0.45);
 }
 
 .driving-phase-pill[data-phase="reveal_back"],
 .driving-phase-pill[data-phase="speak_example"] {
-  color: #34d399;
+  color: var(--phase-reveal);
   border-color: rgba(52, 211, 153, 0.45);
 }
 
@@ -944,7 +1008,7 @@ button:disabled {
 .driving-zh {
   font-size: clamp(1.75rem, 6.5vw, 2.4rem);
   font-weight: 800;
-  color: var(--tag-amber);
+  color: var(--driving-zh);
   line-height: 1.25;
 }
 
@@ -1010,9 +1074,9 @@ button:disabled {
 }
 
 .quick-tag-btn.active {
-  background: rgba(244, 63, 94, 0.22);
-  border-color: #fb7185;
-  color: #ffe4e6;
+  background: var(--surface-subtle);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .driving-controls {
@@ -1068,7 +1132,7 @@ button:disabled {
 .app-toast {
   position: fixed;
   left: 50%;
-  bottom: calc(28px + env(safe-area-inset-bottom));
+  bottom: calc(86px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 80;
   max-width: min(90vw, 420px);
@@ -1333,6 +1397,11 @@ button:disabled {
   align-items: center;
   gap: 12px;
   flex-shrink: 0;
+}
+
+.tag-row-actions .link-btn,
+.tag-row-actions .danger-link {
+  padding: 6px 4px;
 }
 
 .tag-edit-form .color-picker-row {
@@ -1669,25 +1738,40 @@ button:disabled {
   margin: 0;
 }
 
-.seg-group {
-  display: inline-flex;
-  background: #1f2937;
-  padding: 3px;
-  border-radius: 10px;
-  gap: 4px;
-}
+@media (max-width: 380px) {
+  .topbar {
+    padding: 12px 12px 10px;
+    gap: 6px;
+  }
 
-.seg-group button {
-  padding: 5px 14px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #9ca3af;
-}
+  .filter-pill-btn {
+    padding: 7px 10px;
+    gap: 4px;
+    font-size: 12px;
+  }
 
-.seg-group button.active {
-  background: #f59e0b;
-  color: #1c1917;
+  .topbar-actions {
+    gap: 4px;
+  }
+
+  .drive-entry-btn {
+    padding: 0 9px;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .progress-track {
+    margin: 0 12px;
+  }
+
+  .study-stage {
+    padding: 12px;
+  }
+
+  .study-dock {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
 }
 
 @media (max-height: 680px) {

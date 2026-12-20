@@ -56,7 +56,7 @@ export function wordMatchesQuery(word: WordEntry, query: string): boolean {
     word.exampleZh
   ];
   for (const syn of word.synonyms) {
-    fields.push(syn.word, syn.def, syn.use);
+    fields.push(syn.word, syn.def, syn.vs, syn.use);
   }
   return fields.some((f) => typeof f === "string" && f.toLowerCase().includes(q));
 }

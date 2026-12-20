@@ -91,6 +91,46 @@ export function FilterDrawer({
   const [editTagName, setEditTagName] = useState("");
   const [editTagColor, setEditTagColor] = useState<TagColorKey>("sky");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [searchInput, setSearchInput] = useState("");
+  const searchInputRef = useRef("");
+  const searchTimerRef = useRef<number | null>(null);
+  const onUpdateFilterRef = useRef(onUpdateFilter);
+  onUpdateFilterRef.current = onUpdateFilter;
+
+  const commitSearch = (value: string) => {
+    const next = value.trim() ? value : undefined;
+    onUpdateFilterRef.current((prev) => {
+      if ((prev.query ?? "") === (next ?? "")) return prev;
+      return { ...prev, query: next };
+    });
+  };
+
+  const flushSearch = () => {
+    if (searchTimerRef.current === null) return;
+    window.clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = null;
+    commitSearch(searchInputRef.current);
+  };
+
+  const handleSearchInput = (value: string) => {
+    searchInputRef.current = value;
+    setSearchInput(value);
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = window.setTimeout(() => {
+      searchTimerRef.current = null;
+      commitSearch(value);
+    }, 220);
+  };
+
+  const clearSearch = () => {
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+    searchInputRef.current = "";
+    setSearchInput("");
+    onUpdateFilterRef.current((prev) => ({ ...prev, query: undefined }));
+  };
 
   // 仅在抽屉打开或指定初始页签变化时重置，避免筛选/切换词时把用户正查看的页签与提示清掉
   useEffect(() => {
@@ -102,6 +142,18 @@ export function FilterDrawer({
     setJumpInput(queue.length > 0 ? String(currentIndex + 1) : "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialTab]);
+
+  // 抽屉打开时同步搜索词；关闭时把尚未防抖提交的搜索立即生效，避免输入后立刻关闭丢失
+  useEffect(() => {
+    if (open) {
+      const q = state.activeFilter.query ?? "";
+      searchInputRef.current = q;
+      setSearchInput(q);
+    } else {
+      flushSearch();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, state.activeFilter.query]);
 
   useEffect(() => {
     if (!open) return;
@@ -295,7 +347,13 @@ export function FilterDrawer({
   };
 
   return (
-    <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div
+      className="drawer-backdrop"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="筛选与设置"
+    >
       <div className="drawer-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-handle" />
         <div className="drawer-header">
@@ -354,14 +412,8 @@ export function FilterDrawer({
               <section className="drawer-section">
                 <div className="section-head">
                   <h4>关键词搜索</h4>
-                  {filter.query && (
-                    <button
-                      type="button"
-                      className="link-btn"
-                      onClick={() =>
-                        onUpdateFilter((prev) => ({ ...prev, query: undefined }))
-                      }
-                    >
+                  {searchInput && (
+                    <button type="button" className="link-btn" onClick={clearSearch}>
                       清除搜索
                     </button>
                   )}
@@ -369,14 +421,14 @@ export function FilterDrawer({
                 <input
                   type="search"
                   className="search-input"
+                  maxLength={64}
                   placeholder="搜索单词 / 释义 / 例句 / 同义词…"
-                  value={filter.query ?? ""}
-                  onChange={(e) =>
-                    onUpdateFilter((prev) => ({
-                      ...prev,
-                      query: e.target.value.trim() ? e.target.value : undefined
-                    }))
-                  }
+                  value={searchInput}
+                  onChange={(e) => handleSearchInput(e.target.value)}
+                  onBlur={flushSearch}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") flushSearch();
+                  }}
                 />
                 <p className="muted-text">
                   匹配范围：英文单词、中文释义、英文释义、核心画面、例句与同义词辨析。
@@ -389,7 +441,15 @@ export function FilterDrawer({
                   <button
                     type="button"
                     className="link-btn"
-                    onClick={() => onUpdateFilter(() => ({ ...DEFAULT_FILTER }))}
+                    onClick={() => {
+                      if (searchTimerRef.current !== null) {
+                        window.clearTimeout(searchTimerRef.current);
+                        searchTimerRef.current = null;
+                      }
+                      searchInputRef.current = "";
+                      setSearchInput("");
+                      onUpdateFilter(() => ({ ...DEFAULT_FILTER }));
+                    }}
                   >
                     重置全部条件
                   </button>
@@ -466,6 +526,7 @@ export function FilterDrawer({
                         key={tag.id}
                         type="button"
                         className={`chip tag-chip color-${tag.color} ${active ? "active" : ""}`}
+                        aria-pressed={active}
                         onClick={() => toggleIncludeTag(tag.id)}
                       >
                         <span className="tag-dot" />
@@ -488,6 +549,7 @@ export function FilterDrawer({
                         key={tag.id}
                         type="button"
                         className={`chip ${active ? "active danger" : ""}`}
+                        aria-pressed={active}
                         onClick={() => toggleExcludeTag(tag.id)}
                       >
                         排除 {tag.name}

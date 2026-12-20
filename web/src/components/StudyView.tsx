@@ -16,6 +16,8 @@ interface StudyViewProps {
   queue: WordEntry[];
   currentIndex: number;
   currentWord: WordEntry | null;
+  /** 抽屉打开时暂停自动朗读与键盘快捷键，避免操作抽屉时误切词或误翻面 */
+  drawerOpen: boolean;
   onNext: () => void;
   onPrev: () => void;
   onToggleTag: (wordId: string, tagId: string) => void;
@@ -33,6 +35,7 @@ export function StudyView({
   queue,
   currentIndex,
   currentWord,
+  drawerOpen,
   onNext,
   onPrev,
   onToggleTag,
@@ -69,11 +72,19 @@ export function StudyView({
         nextWord.audio.exampleZh
       ]);
     }
-    if (state.autoSpeakOnCard) {
+    if (state.autoSpeakOnCard && !drawerOpen) {
       void speakWord(currentWord);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentWord?.id]);
+
+  // 打开筛选/设置抽屉时立即停掉卡片朗读，避免搜索筛词时在后台连续自动发声
+  useEffect(() => {
+    if (!drawerOpen) return;
+    speechEngine.stop();
+    speakOpRef.current += 1;
+    setSpeakingKey(null);
+  }, [drawerOpen]);
 
   const handleFlip = useCallback(() => {
     if (!currentWord) return;
@@ -85,6 +96,7 @@ export function StudyView({
   // 桌面端键盘快捷键
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (drawerOpen) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "ArrowRight") {
         e.preventDefault();
@@ -99,7 +111,7 @@ export function StudyView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onNext, onPrev, handleFlip]);
+  }, [onNext, onPrev, handleFlip, drawerOpen]);
 
   const handleSpeak = async (
     text: string,
@@ -240,6 +252,7 @@ export function StudyView({
           className="filter-pill-btn"
           onClick={() => onOpenDrawer("filter")}
           aria-label="打开筛选与标签"
+          title={filterSummary()}
         >
           <FilterIcon size={15} />
           <span className="filter-pill-text">{filterSummary()}</span>
@@ -488,10 +501,10 @@ export function StudyView({
                       aria-expanded={synsOpen}
                       onClick={() => setSynsOpen((v) => !v)}
                     >
-                      <span>
+                      <span className="syns-title">
                         同义词辨析 ({currentWord.synonyms.map((s) => s.word).join(" / ")})
                       </span>
-                      <span>{synsOpen ? "收起 ▲" : "展开 ▼"}</span>
+                      <span className="syns-action">{synsOpen ? "收起 ▲" : "展开 ▼"}</span>
                     </button>
                     {synsOpen && (
                       <div className="syns-list">

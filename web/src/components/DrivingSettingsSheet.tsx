@@ -22,7 +22,13 @@ export function DrivingSettingsSheet({
   }, [onClose]);
 
   return (
-    <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div
+      className="drawer-backdrop"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="播放节奏与语音配置"
+    >
       <div className="drawer-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-handle" />
         <div className="drawer-header">

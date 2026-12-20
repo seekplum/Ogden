@@ -196,6 +196,7 @@ export function DrivingView({
                 key={tag.id}
                 type="button"
                 className={`quick-tag-btn color-${tag.color} ${active ? "active" : ""}`}
+                aria-pressed={active}
                 onClick={() => handleQuickTag(tag.id)}
                 disabled={!currentWord}
               >

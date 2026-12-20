@@ -233,7 +233,10 @@ export function sanitizeState(raw: unknown): PersistedStateV1 {
     progress,
     driving,
     lastMode: obj.lastMode === "driving" ? "driving" : "study",
-    autoSpeakOnCard: Boolean(obj.autoSpeakOnCard)
+    autoSpeakOnCard:
+      typeof obj.autoSpeakOnCard === "boolean"
+        ? obj.autoSpeakOnCard
+        : fallback.autoSpeakOnCard
   };
 }
 

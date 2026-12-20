@@ -13,6 +13,7 @@ export function App() {
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("filter");
   const [shareToast, setShareToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const shareBusyRef = useRef(false);
 
   const flashToast = (msg: string) => {
     setShareToast(msg);
@@ -25,21 +26,28 @@ export function App() {
 
   // 分享：已配置同步则复制同步链接；未配置先创建同步空间（随机 token）再分享
   const handleShare = async () => {
-    let endpoint = store.syncEndpoint ?? getSyncEndpoint();
-    if (!endpoint) {
-      const err = await store.createSync();
-      if (err) {
-        flashToast(err);
-        return;
-      }
-      endpoint = getSyncEndpoint();
-    }
-    if (!endpoint) return;
+    if (shareBusyRef.current) return;
+    shareBusyRef.current = true;
     try {
-      await navigator.clipboard.writeText(buildSyncShareUrl(endpoint));
-      flashToast("已复制同步链接，其他设备打开即可同步进度");
-    } catch {
-      flashToast("复制失败，请到「配置与备份 → 云端同步」手动复制");
+      let endpoint = store.syncEndpoint ?? getSyncEndpoint();
+      if (!endpoint) {
+        flashToast("正在创建同步空间…");
+        const err = await store.createSync();
+        if (err) {
+          flashToast(err);
+          return;
+        }
+        endpoint = getSyncEndpoint();
+      }
+      if (!endpoint) return;
+      try {
+        await navigator.clipboard.writeText(buildSyncShareUrl(endpoint));
+        flashToast("已复制同步链接，其他设备打开即可同步进度");
+      } catch {
+        flashToast("复制失败，请到「配置与备份 → 云端同步」手动复制");
+      }
+    } finally {
+      shareBusyRef.current = false;
     }
   };
 
@@ -76,6 +84,7 @@ export function App() {
         queue={store.queue}
         currentIndex={store.currentIndex}
         currentWord={store.currentWord}
+        drawerOpen={drawerOpen}
         onNext={() => {
           speechEngine.stop();
           store.goNext();
