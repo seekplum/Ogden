@@ -60,3 +60,14 @@ export const CATEGORY_MAP: Record<WordCategory, CategoryMeta> = {
   qg: CATEGORIES[4],
   qo: CATEGORIES[5]
 };
+
+/** 按单词长度分段字号档位，避免 representative 等长词在窄屏卡片与播放页溢出。 */
+export function getWordLengthTier(word: string): "" | "size-5" | "size-4" | "size-3" | "size-2" | "size-1" {
+  const len = word.length;
+  if (len <= 4) return "";
+  if (len <= 6) return "size-5";
+  if (len <= 8) return "size-4";
+  if (len <= 10) return "size-3";
+  if (len <= 12) return "size-2";
+  return "size-1";
+}

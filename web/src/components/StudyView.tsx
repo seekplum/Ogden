@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { speechEngine } from "../engine/speech";
 import type { PersistedStateV1, ThemeMode } from "../types/state";
-import { CATEGORY_MAP, type WordEntry } from "../types/vocab";
+import { CATEGORY_MAP, getWordLengthTier, type WordEntry } from "../types/vocab";
 import type { DrawerTab } from "./FilterDrawer";
 import {
   CarIcon,
@@ -48,11 +48,16 @@ export function StudyView({
   const [synsOpen, setSynsOpen] = useState(false);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  // 朗读任务代号：切词或点读新音频后旧任务立即失效，避免其 finally/续播污染最新状态
+  const speakOpRef = useRef(0);
 
   // 切词时重置翻面和同义词展开态，并按开关自动朗读当前单词
   useEffect(() => {
+    speechEngine.stop();
+    speakOpRef.current += 1;
     setFlipped(false);
     setSynsOpen(false);
+    setSpeakingKey(null);
     if (!currentWord) return;
     // 预取下一词核心音频
     const nextWord = queue[(currentIndex + 1) % Math.max(1, queue.length)];
@@ -70,6 +75,13 @@ export function StudyView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentWord?.id]);
 
+  const handleFlip = useCallback(() => {
+    if (!currentWord) return;
+    const next = !flipped;
+    setFlipped(next);
+    if (next) onMarkReviewed(currentWord.id);
+  }, [flipped, currentWord, onMarkReviewed]);
+
   // 桌面端键盘快捷键
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -82,16 +94,12 @@ export function StudyView({
         onPrev();
       } else if (e.key === " ") {
         e.preventDefault();
-        setFlipped((v) => {
-          const next = !v;
-          if (next && currentWord) onMarkReviewed(currentWord.id);
-          return next;
-        });
+        handleFlip();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onNext, onPrev, onMarkReviewed, currentWord]);
+  }, [onNext, onPrev, handleFlip]);
 
   const handleSpeak = async (
     text: string,
@@ -99,23 +107,26 @@ export function StudyView({
     lang: "en-US" | "zh-CN",
     key: string
   ) => {
+    const op = ++speakOpRef.current;
     setSpeakingKey(key);
     try {
       await speechEngine.speak(text, { lang, audioUrl, rate: state.driving.speechRate });
     } finally {
-      setSpeakingKey((prev) => (prev === key ? null : prev));
+      if (speakOpRef.current === op) setSpeakingKey(null);
     }
   };
 
   // 朗读单词：读完后拼读一遍字母
   const speakWord = async (entry: WordEntry) => {
+    const op = ++speakOpRef.current;
     setSpeakingKey("word");
     try {
-      await speechEngine.speak(entry.word, {
+      const completed = await speechEngine.speak(entry.word, {
         lang: "en-US",
         audioUrl: entry.audio.word,
         rate: state.driving.speechRate
       });
+      if (!completed || speakOpRef.current !== op) return;
       const spelled = entry.word
         .replace(/[^a-z]/gi, "")
         .split("")
@@ -128,19 +139,21 @@ export function StudyView({
         });
       }
     } finally {
-      setSpeakingKey((prev) => (prev === "word" ? null : prev));
+      if (speakOpRef.current === op) setSpeakingKey(null);
     }
   };
 
   // 朗读例句：英文播完后接着播中文译文
   const speakExample = async (entry: WordEntry) => {
+    const op = ++speakOpRef.current;
     setSpeakingKey("ex");
     try {
-      await speechEngine.speak(entry.example, {
+      const completed = await speechEngine.speak(entry.example, {
         lang: "en-US",
         audioUrl: entry.audio.example,
         rate: state.driving.speechRate
       });
+      if (!completed || speakOpRef.current !== op) return;
       if (entry.exampleZh) {
         await speechEngine.speak(entry.exampleZh, {
           lang: "zh-CN",
@@ -149,17 +162,8 @@ export function StudyView({
         });
       }
     } finally {
-      setSpeakingKey((prev) => (prev === "ex" ? null : prev));
+      if (speakOpRef.current === op) setSpeakingKey(null);
     }
-  };
-
-  const handleFlip = () => {
-    if (!currentWord) return;
-    setFlipped((v) => {
-      const next = !v;
-      if (next) onMarkReviewed(currentWord.id);
-      return next;
-    });
   };
 
   // 仅点击空白区域翻面：排除按钮/链接，且目标元素自身不含直接文字
@@ -211,7 +215,13 @@ export function StudyView({
           .filter(Boolean);
         if (names.length) parts.push(names.join("+"));
       }
-      if (f.excludeTags.includes("mastered")) parts.push("不含已掌握");
+      if (f.excludeTags.length > 0) {
+        const excluded = f.excludeTags
+          .map((id) => state.tags.find((t) => t.id === id)?.name)
+          .filter(Boolean);
+        if (excluded.length) parts.push(`不含${excluded.join("/")}`);
+      }
+      if (f.includeTags.length > 1 && f.includeMode === "all") parts.push("全部命中");
     }
     if (f.order === "shuffle") parts.push("乱序");
     if (f.query?.trim()) parts.push(`“${f.query.trim()}”`);
@@ -219,6 +229,7 @@ export function StudyView({
   };
 
   const activeWordTags = currentWord ? state.annotations[currentWord.id]?.tags ?? [] : [];
+  const wordTier = currentWord ? getWordLengthTier(currentWord.word) : "";
   const progressPct = queue.length > 0 ? ((currentIndex + 1) / queue.length) * 100 : 0;
 
   return (
@@ -239,6 +250,7 @@ export function StudyView({
           <button
             type="button"
             className={`icon-btn ${state.autoSpeakOnCard ? "active" : ""}`}
+            aria-pressed={state.autoSpeakOnCard}
             onClick={() => onToggleAutoSpeak(!state.autoSpeakOnCard)}
             title={state.autoSpeakOnCard ? "自动读词：开" : "自动读词：关"}
             aria-label="切换切词自动发音"
@@ -315,7 +327,7 @@ export function StudyView({
                 <div className="card-front-main">
                   <button
                     type="button"
-                    className={`word-display ${speakingKey === "word" ? "playing" : ""}`}
+                    className={`word-display ${wordTier} ${speakingKey === "word" ? "playing" : ""}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       void speakWord(currentWord);
@@ -473,6 +485,7 @@ export function StudyView({
                     <button
                       type="button"
                       className="syns-toggle"
+                      aria-expanded={synsOpen}
                       onClick={() => setSynsOpen((v) => !v)}
                     >
                       <span>
@@ -545,6 +558,7 @@ export function StudyView({
                   key={tag.id}
                   type="button"
                   className={`dock-tag-btn color-${tag.color} ${active ? "active" : ""}`}
+                  aria-pressed={active}
                   onClick={() => onToggleTag(currentWord.id, tag.id)}
                 >
                   <span className="tag-dot" />

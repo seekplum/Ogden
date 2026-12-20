@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useDrivingPlayer, type DrivingPhase } from "../engine/useDrivingPlayer";
 import { type DrivingConfig, type PersistedStateV1 } from "../types/state";
-import { CATEGORY_MAP, type WordEntry } from "../types/vocab";
+import { CATEGORY_MAP, getWordLengthTier, type WordEntry } from "../types/vocab";
 import { DrivingSettingsSheet } from "./DrivingSettingsSheet";
 import {
   BackIcon,
@@ -94,6 +94,7 @@ export function DrivingView({
     navigator.vibrate?.(25);
   };
 
+  const wordTier = currentWord ? getWordLengthTier(currentWord.word) : "";
   const progressPct = queue.length > 0 ? ((currentIndex + 1) / queue.length) * 100 : 0;
 
   return (
@@ -162,7 +163,7 @@ export function DrivingView({
 
             <div className="driving-word-block">
               <div className="driving-cat">{CATEGORY_MAP[currentWord.category].zh}</div>
-              <div className="driving-word">{currentWord.word}</div>
+              <div className={`driving-word ${wordTier}`}>{currentWord.word}</div>
               <div className="driving-ipa">{currentWord.ipa.us}</div>
             </div>
 
@@ -222,10 +223,18 @@ export function DrivingView({
           className={`drive-pad play-pad ${player.isPlaying ? "playing" : ""}`}
           onClick={player.togglePlay}
           disabled={!currentWord}
-          aria-label={player.isPlaying ? "暂停播报" : "开始播报"}
+          aria-label={
+            player.isPlaying
+              ? "暂停播报"
+              : player.phase === "paused"
+                ? "继续播报"
+                : "开始播报"
+          }
         >
           {player.isPlaying ? <PauseIcon size={34} /> : <PlayIcon size={34} />}
-          <span className="pad-main">{player.isPlaying ? "暂停" : "开始播报"}</span>
+          <span className="pad-main">
+            {player.isPlaying ? "暂停" : player.phase === "paused" ? "继续播报" : "开始播报"}
+          </span>
         </button>
 
         <button

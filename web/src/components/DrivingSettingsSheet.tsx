@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { type DrivingConfig, type PersistedStateV1 } from "../types/state";
 import { DrivingSettingsPanel } from "./DrivingSettingsPanel";
 
@@ -12,6 +13,14 @@ export function DrivingSettingsSheet({
   onUpdateDriving,
   onClose
 }: DrivingSettingsSheetProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   return (
     <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true">
       <div className="drawer-sheet" onClick={(e) => e.stopPropagation()}>

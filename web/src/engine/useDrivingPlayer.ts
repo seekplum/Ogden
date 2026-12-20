@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DrivingConfig } from "../types/state";
 import type { WordEntry } from "../types/vocab";
 import { bindMediaSession, updateMediaSessionMetadata } from "./mediaSession";
@@ -140,15 +140,19 @@ export function useDrivingPlayer({
     if (!currentWord) return;
     speechEngine.unlock();
     setIsPlaying(true);
+    setPhase("speak_word");
+    setCountdown(0);
     setCycleNonce((n) => n + 1);
     void wakeLockRef.current?.enable();
   }, [currentWord]);
 
-  // 进入自动播放后默认自动开始播报并自动流转到下一个单词
-  useEffect(() => {
+  // 进入自动播放后默认自动开始播报并自动流转到下一个单词（布局阶段启动，避免首帧闪现待机文案）
+  useLayoutEffect(() => {
     if (autoStart && currentWord && !autoStartedRef.current) {
       autoStartedRef.current = true;
       setIsPlaying(true);
+      setPhase("speak_word");
+      setCountdown(0);
       setCycleNonce((n) => n + 1);
       void wakeLockRef.current?.enable();
     }
@@ -165,16 +169,24 @@ export function useDrivingPlayer({
   const skipNext = useCallback(() => {
     cancelCurrentStep();
     setIsBackRevealed(false);
+    if (isPlaying) {
+      setPhase("speak_word");
+      setCountdown(0);
+    }
     goNextRef.current();
     setCycleNonce((n) => n + 1);
-  }, [cancelCurrentStep]);
+  }, [cancelCurrentStep, isPlaying]);
 
   const skipPrev = useCallback(() => {
     cancelCurrentStep();
     setIsBackRevealed(false);
+    if (isPlaying) {
+      setPhase("speak_word");
+      setCountdown(0);
+    }
     goPrevRef.current();
     setCycleNonce((n) => n + 1);
-  }, [cancelCurrentStep]);
+  }, [cancelCurrentStep, isPlaying]);
 
   // 同步车载蓝牙 / 耳机 MediaSession
   useEffect(() => {

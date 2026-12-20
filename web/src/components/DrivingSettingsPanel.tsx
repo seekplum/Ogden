@@ -125,6 +125,7 @@ export function DrivingSettingsPanel({
                   )
                 })
               }
+              onFocus={(e) => e.target.select()}
               aria-label="自定义重复次数"
             />
             <button
@@ -197,6 +198,7 @@ export function DrivingSettingsPanel({
                   )
                 })
               }
+              onFocus={(e) => e.target.select()}
               aria-label="自定义思考秒数"
             />
             <button
@@ -285,6 +287,7 @@ export function DrivingSettingsPanel({
                   )
                 })
               }
+              onFocus={(e) => e.target.select()}
               aria-label="自定义切词停顿秒数"
             />
             <button
@@ -345,6 +348,7 @@ export function DrivingSettingsPanel({
               onChange={(e) =>
                 onUpdateDriving({ speechRate: clampRate(Number(e.target.value)) })
               }
+              onFocus={(e) => e.target.select()}
               aria-label="自定义播放语速"
             />
             <button

@@ -9,7 +9,8 @@ import {
   type DrivingConfig,
   type FilterQuery,
   type PersistedStateV1,
-  type TagColorKey
+  type TagColorKey,
+  type TagDefinition
 } from "../types/state";
 import { CATEGORIES, type WordEntry } from "../types/vocab";
 import { DrivingSettingsPanel } from "./DrivingSettingsPanel";
@@ -29,6 +30,7 @@ interface FilterDrawerProps {
   onUpdateFilter: (updater: (prev: FilterQuery) => FilterQuery) => void;
   onReshuffle: () => void;
   onCreateTag: (name: string, color: TagColorKey) => string | null;
+  onUpdateTag: (tagId: string, patch: { name?: string; color?: TagColorKey }) => boolean;
   onDeleteTag: (tagId: string) => void;
   onJumpToIndex: (nextIndex: number) => void;
   onResetProgress: () => void;
@@ -57,6 +59,7 @@ export function FilterDrawer({
   onUpdateFilter,
   onReshuffle,
   onCreateTag,
+  onUpdateTag,
   onDeleteTag,
   onJumpToIndex,
   onResetProgress,
@@ -84,15 +87,30 @@ export function FilterDrawer({
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncEditing, setSyncEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [editingTagId, setEditingTagId] = useState<string | null>(null);
+  const [editTagName, setEditTagName] = useState("");
+  const [editTagColor, setEditTagColor] = useState<TagColorKey>("sky");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // 仅在抽屉打开或指定初始页签变化时重置，避免筛选/切换词时把用户正查看的页签与提示清掉
   useEffect(() => {
-    if (open) {
-      setTab(initialTab);
-      setNotice(null);
-      setJumpInput(queue.length > 0 ? String(currentIndex + 1) : "");
-    }
-  }, [open, initialTab, currentIndex, queue.length]);
+    if (!open) return;
+    setTab(initialTab);
+    setNotice(null);
+    setSyncEditing(false);
+    setEditingTagId(null);
+    setJumpInput(queue.length > 0 ? String(currentIndex + 1) : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialTab]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   const exportJson = useMemo(() => (open ? buildBackupJson(state) : ""), [open, state]);
 
@@ -143,6 +161,34 @@ export function FilterDrawer({
     }
   };
 
+  const startEditTag = (tag: TagDefinition) => {
+    setEditingTagId(tag.id);
+    setEditTagName(tag.name);
+    setEditTagColor(tag.color);
+    setNotice(null);
+  };
+
+  const handleSaveEditTag = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTagId) return;
+    const ok = onUpdateTag(editingTagId, { name: editTagName, color: editTagColor });
+    if (!ok) {
+      setNotice("标签名称不能为空，且不能与已有标签重名");
+      return;
+    }
+    setEditingTagId(null);
+    setNotice("已更新标签名称与颜色");
+  };
+
+  const handleDeleteTag = (tag: TagDefinition) => {
+    if (!window.confirm(`确定删除标签「${tag.name}」吗？相关词条上的该标签也会一并移除。`)) {
+      return;
+    }
+    onDeleteTag(tag.id);
+    if (editingTagId === tag.id) setEditingTagId(null);
+    setNotice(`已删除标签「${tag.name}」`);
+  };
+
   const handleJumpProgress = (e: React.FormEvent) => {
     e.preventDefault();
     if (queue.length === 0) return;
@@ -162,8 +208,10 @@ export function FilterDrawer({
     const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     a.href = url;
     a.download = `ogden-850-config-${date}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setNotice("已导出包含单词进度与播放配置的 JSON 文件");
   };
 
@@ -260,7 +308,7 @@ export function FilterDrawer({
                 setNotice(null);
               }}
             >
-              筛选队列 ({previewCount})
+              筛选 ({previewCount})
             </button>
             <button
               type="button"
@@ -513,22 +561,74 @@ export function FilterDrawer({
 
               <div className="tag-manage-list">
                 {state.tags.map((tag) => (
-                  <div key={tag.id} className="tag-manage-row">
-                    <span className={`tag-pill color-${tag.color}`}>
-                      <span className="tag-dot" />
-                      {tag.name}
-                    </span>
-                    <span className="muted-text">{tagCounts.counts[tag.id] ?? 0} 词</span>
-                    {tag.preset ? (
-                      <span className="preset-badge">预设</span>
+                  <div key={tag.id} className="tag-manage-item">
+                    {editingTagId === tag.id ? (
+                      <form className="new-tag-form tag-edit-form" onSubmit={handleSaveEditTag}>
+                        <input
+                          type="text"
+                          maxLength={16}
+                          value={editTagName}
+                          onChange={(e) => setEditTagName(e.target.value)}
+                          aria-label="编辑标签名称"
+                          autoFocus
+                        />
+                        <div className="color-picker-row">
+                          <div className="color-dots">
+                            {TAG_COLORS.map((c) => (
+                              <button
+                                key={c.key}
+                                type="button"
+                                className={`color-swatch ${editTagColor === c.key ? "selected" : ""}`}
+                                style={{ backgroundColor: c.hex }}
+                                aria-label={c.label}
+                                onClick={() => setEditTagColor(c.key)}
+                              />
+                            ))}
+                          </div>
+                          <div className="tag-row-actions">
+                            <button type="submit" className="primary-btn small">
+                              保存
+                            </button>
+                            <button
+                              type="button"
+                              className="link-btn"
+                              onClick={() => setEditingTagId(null)}
+                            >
+                              取消
+                            </button>
+                          </div>
+                        </div>
+                      </form>
                     ) : (
-                      <button
-                        type="button"
-                        className="danger-link"
-                        onClick={() => onDeleteTag(tag.id)}
-                      >
-                        删除
-                      </button>
+                      <div className="tag-manage-row">
+                        <div className="tag-row-main">
+                          <span className={`tag-pill color-${tag.color}`}>
+                            <span className="tag-dot" />
+                            {tag.name}
+                          </span>
+                          <span className="muted-text">{tagCounts.counts[tag.id] ?? 0} 词</span>
+                        </div>
+                        {tag.preset ? (
+                          <span className="preset-badge">预设</span>
+                        ) : (
+                          <div className="tag-row-actions">
+                            <button
+                              type="button"
+                              className="link-btn"
+                              onClick={() => startEditTag(tag)}
+                            >
+                              编辑
+                            </button>
+                            <button
+                              type="button"
+                              className="danger-link"
+                              onClick={() => handleDeleteTag(tag)}
+                            >
+                              删除
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 ))}

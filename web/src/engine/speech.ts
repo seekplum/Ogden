@@ -17,6 +17,8 @@ class HybridSpeechEngine {
   private audioEl: HTMLAudioElement | null = null;
   private activeReject: (() => void) | null = null;
   private voicesLoaded = false;
+  /** 播放代号：每次 stop() 或新的 speak() 递增，旧任务据此判定已被抢占，避免串台续播。 */
+  private runId = 0;
 
   constructor() {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -55,6 +57,7 @@ class HybridSpeechEngine {
   }
 
   stop(): void {
+    this.runId += 1;
     if (this.activeReject) {
       const reject = this.activeReject;
       this.activeReject = null;
@@ -86,22 +89,27 @@ class HybridSpeechEngine {
     }
   }
 
-  async speak(text: string, options: SpeakOptions): Promise<void> {
+  /** 返回 true 表示本次朗读正常播完；false 表示被新的朗读抢占、主动中断或文本为空。 */
+  async speak(text: string, options: SpeakOptions): Promise<boolean> {
     const cleanText = text.trim();
-    if (!cleanText) return;
-    if (options.signal?.aborted) return;
+    if (!cleanText) return false;
+    if (options.signal?.aborted) return false;
 
     this.stop();
+    const myRun = this.runId;
+    const isCancelled = () => options.signal?.aborted || this.runId !== myRun;
 
     const rate = Math.min(3.0, Math.max(0.5, options.rate ?? 1.0));
 
     if (options.audioUrl) {
       const ok = await this.playStaticAudio(options.audioUrl, rate, options.signal);
-      if (ok || options.signal?.aborted) return;
+      if (isCancelled()) return false;
+      if (ok) return true;
     }
 
-    if (options.signal?.aborted) return;
+    if (isCancelled()) return false;
     await this.speakWithWebSpeech(cleanText, options.lang, rate, options.signal);
+    return !isCancelled();
   }
 
   private playStaticAudio(url: string, rate: number, signal?: AbortSignal): Promise<boolean> {

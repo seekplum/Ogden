@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DrivingView } from "./components/DrivingView";
 import { FilterDrawer, type DrawerTab } from "./components/FilterDrawer";
 import { StudyView } from "./components/StudyView";
@@ -12,10 +12,15 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("filter");
   const [shareToast, setShareToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const flashToast = (msg: string) => {
     setShareToast(msg);
-    window.setTimeout(() => setShareToast(null), 2400);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setShareToast(null);
+    }, 2400);
   };
 
   // 分享：已配置同步则复制同步链接；未配置先创建同步空间（随机 token）再分享
@@ -105,6 +110,7 @@ export function App() {
         onUpdateFilter={store.updateFilter}
         onReshuffle={store.reshuffle}
         onCreateTag={store.createTag}
+        onUpdateTag={store.updateTag}
         onDeleteTag={store.deleteTag}
         onJumpToIndex={store.jumpToIndex}
         onResetProgress={store.resetCurrentProgress}

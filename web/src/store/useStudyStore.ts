@@ -40,6 +40,14 @@ export function useStudyStore() {
     const fromUrl = getSyncEndpointFromUrl();
     if (fromUrl) {
       saveSyncEndpoint(fromUrl);
+      // 连接后清理地址栏 ?sync=，避免用户断开同步后刷新页面又被参数自动连回
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("sync");
+        window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+      } catch {
+        // 忽略历史记录 API 不可用
+      }
       return fromUrl;
     }
     return getSyncEndpoint();
@@ -408,6 +416,7 @@ export function useStudyStore() {
   const createTag = useCallback((name: string, color: TagColorKey): string | null => {
     const trimmed = name.trim().slice(0, 16);
     if (!trimmed) return null;
+    if (stateRef.current.tags.some((t) => t.name === trimmed)) return null;
     const newId = generateId();
     setState((prev) => {
       if (prev.tags.some((t) => t.name === trimmed)) return prev;
@@ -422,19 +431,35 @@ export function useStudyStore() {
     return newId;
   }, []);
 
-  const updateTag = useCallback((tagId: string, patch: { name?: string; color?: TagColorKey }) => {
-    setState((prev) => ({
-      ...prev,
-      tags: prev.tags.map((t) => {
-        if (t.id !== tagId) return t;
-        return {
-          ...t,
-          name: !t.preset && patch.name?.trim() ? patch.name.trim().slice(0, 16) : t.name,
-          color: patch.color ?? t.color
-        };
-      })
-    }));
-  }, []);
+  const updateTag = useCallback(
+    (tagId: string, patch: { name?: string; color?: TagColorKey }): boolean => {
+      const current = stateRef.current.tags.find((t) => t.id === tagId);
+      if (!current) return false;
+      let nextName: string | undefined;
+      if (!current.preset && patch.name !== undefined) {
+        const trimmed = patch.name.trim().slice(0, 16);
+        if (!trimmed) return false;
+        if (stateRef.current.tags.some((t) => t.id !== tagId && t.name === trimmed)) {
+          return false;
+        }
+        nextName = trimmed;
+      }
+      const nextColor = patch.color ?? current.color;
+      setState((prev) => ({
+        ...prev,
+        tags: prev.tags.map((t) => {
+          if (t.id !== tagId) return t;
+          return {
+            ...t,
+            name: !t.preset && nextName ? nextName : t.name,
+            color: nextColor
+          };
+        })
+      }));
+      return true;
+    },
+    []
+  );
 
   const deleteTag = useCallback((tagId: string) => {
     setState((prev) => {
